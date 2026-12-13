@@ -39,6 +39,15 @@ const idiomas = [
   ['Francés','B1 (DELF)','FR','Intercambio escolar de diez días en Francia.'],
   ['Italiano','B1 (OLS)','IT','Diez meses de Erasmus en la Universidad de Padua.'],
 ];
+const tripticos = [
+  ['perfil', 'Perfil', 'Quién soy y cómo he ido dando forma a mi perfil como estudiante de Ingeniería Informática.'],
+  ['formacion', 'Formación', 'Del grado en la UCLM a mi estancia Erasmus en la Universidad de Padua.'],
+  ['proyectos', 'Proyectos', 'Cuatro trabajos de la carrera, con demostraciones para explorar algunos de ellos.'],
+  ['habilidades', 'Habilidades', 'Las herramientas y competencias que aplico en clase, en el laboratorio y en equipo.'],
+  ['experiencia', 'Experiencia', 'Dos experiencias que combinan el trabajo en equipo, el diseño de un producto y la atención al público.'],
+  ['idiomas', 'Idiomas', 'Mis niveles y las experiencias de intercambio y estudio que los acompañan.'],
+  ['contacto', 'Contacto', 'Mis datos de contacto para hablar de proyectos, prácticas o colaboraciones.'],
+] as const;
 const salas: {nombre:string; piezas:Pieza[]}[] = [
   { nombre: 'Sala principal', piezas: [['Juan Moraga Martín-Romo','JM',perfil]] },
   { nombre: 'Sobre mí', piezas: [
@@ -160,48 +169,73 @@ const arteFolleto = {
       </div>
       <img class="folleto-rama folleto-rama-frente" src={arteFolleto.durazno} alt="" decoding="async" />
       <a class="folleto-regreso" href="#museo">← Volver a portada</a>
+      <a class="folleto-bajar" href="#folleto-indice">Explorar el folleto <span aria-hidden="true">↓</span></a>
     </header>
-    <nav aria-label="Índice del folleto">
-      <a href="#folleto-perfil">Perfil</a>
-      <a href="#folleto-formacion">Formación</a>
-      <a href="#folleto-proyectos">Proyectos</a>
-      <a href="#folleto-habilidades">Habilidades</a>
-      <a href="#folleto-experiencia">Experiencia</a>
-      <a href="#folleto-idiomas">Idiomas</a>
-      <a href="#folleto-contacto">Contacto</a>
+    <nav id="folleto-indice" aria-label="Índice del folleto">
+      {tripticos.map(([id,titulo]) => <a href={`#folleto-${id}`}>{titulo}</a>)}
     </nav>
     <div class="folleto-cuerpo">
-      <section id="folleto-perfil"><h3>Perfil</h3><p>{perfil}</p></section>
-      <section id="folleto-formacion"><h3>Formación</h3>
-        {formacion.map(([titulo,,descripcion]) => <article><h4>{titulo}</h4><p>{descripcion}</p></article>)}
-      </section>
-      <section id="folleto-proyectos"><h3>Proyectos</h3>
-        {proyectos.map(([titulo,tipo,descripcion]) => <article>
-          <h4>{titulo}</h4><p>{descripcion}</p>
-          {['badminton','grafo','rutas'].includes(tipo) && <button class="demo-folleto" type="button" data-demo={tipo}>Probar demostración ↗</button>}
-        </article>)}
-      </section>
-      <section id="folleto-habilidades"><h3>Habilidades</h3>
-        <dl>{habilidades.map(([categoria,descripcion]) => <><dt>{categoria}</dt><dd>{descripcion}</dd></>)}</dl>
-      </section>
-      <section id="folleto-experiencia"><h3>Experiencia</h3>
-        {experiencia.map(([titulo,tipo,descripcion]) => <article>
-          <h4>{titulo}</h4><p>{descripcion}</p>
-          {tipo === 'paquete' && <p class="enlaces-folleto">
-            <a href={recursosProyecto.demo} target="_blank" rel="noopener noreferrer">Abrir demo ↗</a>
-            <a href={recursosProyecto.presentacion} target="_blank" rel="noopener noreferrer">Ver presentación ↗</a>
-            <small>La demo puede requerir acceso a Netlify.</small>
-          </p>}
-        </article>)}
-      </section>
-      <section id="folleto-idiomas"><h3>Idiomas</h3>
-        <dl>{idiomas.map(([idioma,nivel,,detalle]) => <><dt>{idioma} · {nivel}</dt>{detalle && <dd>{detalle}</dd>}</>)}</dl>
-      </section>
-      <section id="folleto-contacto"><h3>Contacto</h3>
-        <p>{contactoCV.ciudad}</p>
-        <p><a href={`mailto:${contactoCV.correo}`}>{contactoCV.correo}</a></p>
-        <p><a href={`tel:${contactoCV.telefono.replace(/ /g,'')}`}>{contactoCV.telefono}</a></p>
-      </section>
+      {tripticos.map(([id,titulo,descripcion],idx) => (
+        <>
+          {idx > 0 && <div class:list={['folleto-separador', {'folleto-separador-invertido':idx%2 === 0}]} aria-hidden="true">
+            <img src={arteFolleto.durazno} alt="" decoding="async" />
+          </div>}
+          <section class="triptico" id={`folleto-${id}`} aria-labelledby={`titulo-${id}`}>
+            <div class="triptico-entrada">
+              <h3 id={`titulo-${id}`}>{titulo}</h3>
+              <p>{descripcion}</p>
+            </div>
+            {id === 'perfil' && <>
+              <div class="triptico-hoja">
+                <h4>Sobre mí</h4>
+                <p>{perfil}</p>
+              </div>
+              <div class="triptico-hoja">
+                <h4>Ingeniería de Computadores</h4>
+                <p>Mi intensificación dentro del grado. En las prácticas he trabajado con sistemas, redes y herramientas como Linux y Docker.</p>
+              </div>
+            </>}
+            {id === 'formacion' && formacion.map(([nombre,,detalle]) => (
+              <article class="triptico-hoja"><h4>{nombre}</h4><p>{detalle}</p></article>
+            ))}
+            {id === 'proyectos' && [proyectos.slice(0,2),proyectos.slice(2)].map(grupo => (
+              <div class="triptico-hoja">
+                {grupo.map(([nombre,tipo,detalle]) => <article>
+                  <h4>{nombre}</h4><p>{detalle}</p>
+                  {['badminton','grafo','rutas'].includes(tipo) && <button class="demo-folleto" type="button" data-demo={tipo}>Probar demostración ↗</button>}
+                </article>)}
+              </div>
+            ))}
+            {id === 'habilidades' && [habilidades.slice(0,3),habilidades.slice(3)].map(grupo => (
+              <dl class="triptico-hoja">{grupo.map(([categoria,detalle]) => <><dt>{categoria}</dt><dd>{detalle}</dd></>)}</dl>
+            ))}
+            {id === 'experiencia' && experiencia.map(([nombre,tipo,detalle]) => (
+              <article class="triptico-hoja">
+                <h4>{nombre}</h4><p>{detalle}</p>
+                {tipo === 'paquete' && <p class="enlaces-folleto">
+                  <a href={recursosProyecto.demo} target="_blank" rel="noopener noreferrer">Abrir demo ↗</a>
+                  <a href={recursosProyecto.presentacion} target="_blank" rel="noopener noreferrer">Ver presentación ↗</a>
+                  <small>La demo puede requerir acceso a Netlify.</small>
+                </p>}
+              </article>
+            ))}
+            {id === 'idiomas' && [idiomas.slice(0,2),idiomas.slice(2)].map(grupo => (
+              <dl class="triptico-hoja">{grupo.map(([idioma,nivel,,detalle]) => <><dt>{idioma}</dt><dd>{nivel}{detalle && <><br />{detalle}</>}</dd></>)}</dl>
+            ))}
+            {id === 'contacto' && <>
+              <div class="triptico-hoja">
+                <h4>Correo electrónico</h4>
+                <p><a href={`mailto:${contactoCV.correo}`}>{contactoCV.correo}</a></p>
+              </div>
+              <div class="triptico-hoja">
+                <h4>Teléfono</h4>
+                <p><a href={`tel:${contactoCV.telefono.replace(/ /g,'')}`}>{contactoCV.telefono}</a></p>
+                <p>{contactoCV.ciudad}</p>
+              </div>
+            </>}
+          </section>
+        </>
+      ))}
     </div>
   </section>
 
@@ -329,8 +363,8 @@ const arteFolleto = {
       folleto.hidden = !visible;
       document.documentElement.toggleAttribute('data-bloquear-portada',!visible && museo.dataset.pantalla==='portada');
       saliendoPortada = false;
-      if (visible) {
-        (destino ?? folleto).scrollIntoView({block:'start',behavior:'instant'});
+      if (visible && destino && destino !== folleto) {
+        destino.scrollIntoView({block:'start',behavior:'instant'});
       } else {
         window.scrollTo({top:0,behavior:'instant'});
       }
@@ -343,6 +377,17 @@ const arteFolleto = {
       } else {
         mostrarFolleto(false);
       }
+    }
+
+    if ('IntersectionObserver' in window && !portadaReducida.matches) {
+      const desplegar = new IntersectionObserver((entradas, observador) => {
+        for (const entrada of entradas) {
+          if (!entrada.isIntersecting) continue;
+          entrada.target.setAttribute('data-desplegado','');
+          observador.unobserve(entrada.target);
+        }
+      }, { rootMargin:'0px 0px -12% 0px', threshold:.06 });
+      folleto.querySelectorAll('.triptico').forEach(pieza=>desplegar.observe(pieza));
     }
 
     sincronizarFolleto();
@@ -1511,9 +1556,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     padding:0 var(--margen-folleto) clamp(1.4rem,5vw,5rem);
   }
   .folleto-cabecera {
-    position:relative; isolation:isolate; display:grid; align-items:end; overflow:hidden;
-    min-height:clamp(29rem,53vw,39rem); margin-inline:calc(-1 * var(--margen-folleto));
-    padding:7rem var(--margen-folleto) clamp(2.3rem,5vw,4.8rem);
+    position:relative; isolation:isolate; display:grid; align-items:center; overflow:hidden;
+    min-height:100svh; margin-inline:calc(-1 * var(--margen-folleto));
+    padding:6.25rem var(--margen-folleto) 7rem;
     background:#102c24; color:var(--papel);
   }
   .folleto-escena, .folleto-velo {
@@ -1526,11 +1571,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   .folleto-rama {
     position:absolute; z-index:1; pointer-events:none; height:auto; width:clamp(15rem,47vw,52rem);
-    top:6%; left:29%; opacity:.82;
+    top:9%; left:calc(-1 * clamp(1.5rem,4vw,4rem)); opacity:.90;
+    transform:scaleX(-1);
   }
   .folleto-rama-frente {
-    z-index:3; opacity:.96;
-    clip-path:polygon(0 72%,6% 66%,16% 70%,18% 88%,7% 95%,0 91%);
+    z-index:3; opacity:.98;
+    clip-path:polygon(0 75%,6% 72%,17% 70%,17% 87%,8% 95%,0 100%);
   }
   .folleto-texto { position:relative; z-index:2; max-width:min(55rem,76%); }
   #titulo-folleto {
@@ -1552,8 +1598,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     text-decoration:none; font-size:.87rem;
   }
   .folleto-regreso:hover { border-color:#f7f0e4; }
+  .folleto-cabecera .folleto-bajar {
+    position:absolute; z-index:4; left:var(--margen-folleto); bottom:clamp(1.35rem,4vw,3.3rem);
+    display:inline-flex; align-items:center; gap:.8rem; padding:.64rem .9rem;
+    border:1px solid #bcc9b977; color:#f7f0e4; background:#122e25d9; text-decoration:none;
+    font-size:.88rem;
+  }
+  .folleto-bajar span { font-size:1.18rem; line-height:1; }
+  .folleto-bajar:hover { border-color:#f7f0e4; }
   @media(max-width:700px) {
-    .folleto-cabecera { min-height:clamp(27rem,116vw,38rem); padding-bottom:2rem; }
+    .folleto-cabecera { align-items:end; padding-bottom:6rem; }
     .folleto-escena { object-position:86% 50%; }
     .folleto-velo {
       background:linear-gradient(0deg,#10281f 0%,#10281fe8 20%,#10281f1a 76%,#10281f88),
@@ -1561,16 +1615,84 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     .folleto-texto { max-width:100%; }
     #titulo-folleto { font-size:clamp(2.9rem,12vw,5.2rem); }
-    .folleto-rama { width:70vw; top:16%; left:13%; }
+    .folleto-rama { width:76vw; top:17%; left:-2rem; }
     .folleto-rama-frente { display:none; }
   }
-  .folleto nav { display:flex; flex-wrap:wrap; gap:.65rem 1.35rem; padding:1rem 0; margin:1.45rem 0; border-block:1px solid var(--linea-clara); }
-  .folleto-cuerpo { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.7rem 2.7rem; }
-  .folleto-cuerpo section { border-top:1px solid var(--linea-clara); padding-top:.8rem; scroll-margin-top:1rem; }
-  .folleto h3 { font-size:1.65rem; letter-spacing:-.04em; font-weight:650; margin:0 0 .75rem; }
-  .folleto h4 { font-size:1rem; margin:.85rem 0 .2rem; }
-  .folleto p,.folleto dd { margin:0 0 .6rem; line-height:1.52; }
-  .folleto dt { font-weight:650; margin:.55rem 0 .15rem; }
+  .folleto nav {
+    display:flex; flex-wrap:wrap; gap:.65rem 1.35rem; padding:1rem 0;
+    margin:clamp(1.35rem,4vw,3.5rem) 0; border-block:1px solid var(--linea-clara); scroll-margin-top:1rem;
+  }
+  .triptico {
+    display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:stretch;
+    perspective:1600px; isolation:isolate; scroll-margin-top:1rem;
+    filter:drop-shadow(0 .6rem .9rem #4d3a2421);
+  }
+  .triptico-entrada, .triptico-hoja {
+    min-width:0; margin:0; padding:clamp(1.3rem,3.4vw,2.9rem);
+    border:1px solid #6d513426;
+  }
+  .triptico-entrada {
+    display:flex; flex-direction:column; justify-content:space-between; min-height:15rem;
+    color:#f7f1e5; background:linear-gradient(137deg,#173e33,#102c24);
+  }
+  .triptico-entrada p { max-width:25ch; color:#ece8da; }
+  .triptico-hoja {
+    transform-origin:left center;
+    background:linear-gradient(90deg,#e5dbc8,#fbf6ea 8%,#fbf6ea);
+  }
+  .triptico-hoja:last-child {
+    background:linear-gradient(90deg,#ded3bf,#f1e9d9 9%,#f5eee1);
+  }
+  .triptico-hoja article+article {
+    margin-top:1.35rem; padding-top:1.16rem; border-top:1px solid #ae9b7a66;
+  }
+  .triptico h3 {
+    font-family:"Barlow Condensed","Arial Narrow",sans-serif;
+    font-size:clamp(2.5rem,4.7vw,5rem); font-weight:800; text-transform:uppercase;
+    line-height:.91; letter-spacing:.003em; margin:0 0 1.35rem;
+  }
+  .folleto h4,.folleto dt { font-size:1rem; font-weight:750; line-height:1.3; margin:0 0 .45rem; }
+  .folleto p,.folleto dd { margin:0 0 .72rem; line-height:1.52; }
+  .folleto dd:last-child, .triptico p:last-child { margin-bottom:0; }
+  .triptico dd+dt { margin-top:1rem; }
+  .folleto-separador {
+    display:flex; justify-content:flex-start; align-items:center;
+    margin-inline:calc(-1 * var(--margen-folleto)); overflow:hidden;
+    height:clamp(5rem,13vw,11rem); pointer-events:none;
+  }
+  .folleto-separador img {
+    flex:none; width:clamp(13rem,35vw,34rem); height:auto; opacity:.87;
+    transform:translateX(-12%) scaleX(-1) rotate(-12deg);
+  }
+  .folleto-separador-invertido { justify-content:flex-end; }
+  .folleto-separador-invertido img { transform:translateX(12%) rotate(-12deg); }
+  @media(prefers-reduced-motion:no-preference) {
+    .triptico[data-desplegado] .triptico-hoja { animation:desplegar-hoja .74s cubic-bezier(.22,.7,.28,1) both; }
+    .triptico[data-desplegado] .triptico-hoja:last-child { animation-delay:.15s; }
+    @keyframes desplegar-hoja {
+      from { transform:rotateY(-46deg); filter:brightness(.79); }
+      to { transform:rotateY(0); filter:brightness(1); }
+    }
+  }
+  @media(max-width:800px) {
+    .triptico { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .triptico-entrada { grid-column:1 / -1; min-height:auto; }
+    .triptico-entrada p { max-width:42ch; }
+  }
+  @media(max-width:540px) {
+    .triptico { grid-template-columns:minmax(0,1fr); }
+    .triptico-hoja { transform-origin:top center; }
+    .triptico-hoja, .triptico-hoja:last-child {
+      background:linear-gradient(180deg,#e7dcc7,#fbf6ea 1.65rem);
+    }
+    @media(prefers-reduced-motion:no-preference) {
+      .triptico[data-desplegado] .triptico-hoja { animation-name:desplegar-hoja-vertical; }
+      @keyframes desplegar-hoja-vertical {
+        from { transform:rotateX(31deg); filter:brightness(.84); }
+        to { transform:rotateX(0); filter:brightness(1); }
+      }
+    }
+  }
   .enlaces-folleto { display:flex; flex-wrap:wrap; gap:.4rem .9rem; }
   .enlaces-folleto small { flex-basis:100%; }
   #demo-parada { margin:.55rem 0 0; padding:.42rem .65rem; }
@@ -1607,7 +1729,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     #museo > header button { padding:.48rem; }
     .guia { grid-template-columns:minmax(0,1fr); gap:.7rem; }
     .guia-texto { max-height:11rem; }
-    .folleto-cuerpo { grid-template-columns:minmax(0,1fr); }
     .portada { background:linear-gradient(0deg,var(--tinta) 5%,color-mix(in srgb,var(--tinta) 65%,transparent)); }
   }
   :global(html[data-bloquear-portada]) { overflow:hidden; }
@@ -1690,7 +1811,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     background:linear-gradient(90deg,#7f9990,#254a3b 24%,#143e30 70%,#859792 89%,#bbc9c5);
   }
   #folleto:not([hidden]) { animation:entrada-folleto 460ms cubic-bezier(.19,.74,.28,1) both; }
-  @keyframes entrada-folleto { from { opacity:.15; transform:translateY(1.7rem); } }
+  @keyframes entrada-folleto { from { opacity:.15; } }
   @media(max-width:600px) {
     .portada #titulo-portada { font-size:clamp(2.85rem,13.2vw,5rem); }
   }
