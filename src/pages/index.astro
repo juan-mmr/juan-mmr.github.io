@@ -118,6 +118,7 @@ const artePortada = {
       </div>
       </div>
       <div class="acciones">
+        <button id="ver-cupula" type="button" aria-pressed="false">Ver cúpula</button>
         <button id="anterior" type="button" hidden>← Anterior</button>
         <button id="siguiente" type="button">Continuar →</button>
         <a id="contacto" href={`mailto:${contactoCV.correo}`} hidden>Contacto</a>
@@ -791,11 +792,136 @@ const artePortada = {
         return new THREE.MeshStandardMaterial({map:textura(superficie),roughness:.82});
       }
 
+      // Estuco y sombra de contacto integrados en la textura de cada pared.
+      const yeso = lienzo(512,512);
+      yeso.ctx.fillStyle=papel;
+      yeso.ctx.fillRect(0,0,512,512);
+      const grano=yeso.ctx.getImageData(0,0,512,512);
+      let semilla=713;
+      function azar() {
+        semilla=semilla*16807%2147483647;
+        return semilla/2147483647;
+      }
+      for (let p=0;p<grano.data.length;p+=4) {
+        const tono=18*azar()-10;
+        for(let canal=0;canal<3;canal++) grano.data[p+canal]+=tono;
+      }
+      yeso.ctx.putImageData(grano,0,0);
+      for(const borde of [0,512]) {
+        const interior=borde===0 ? 56 : 456;
+        for(const sombra of [yeso.ctx.createLinearGradient(0,borde,0,interior),
+          yeso.ctx.createLinearGradient(borde,0,interior,0)]) {
+          sombra.addColorStop(0,'#46362365');
+          sombra.addColorStop(.32,'#4636231c');
+          sombra.addColorStop(1,'#46362300');
+          yeso.ctx.fillStyle=sombra;
+          yeso.ctx.fillRect(0,0,512,512);
+        }
+      }
+      const estuco=new THREE.MeshStandardMaterial({map:textura(yeso.superficie),roughness:.95});
+      const bronce='#927447', madera='#614735', caliza='#d9cdb6';
+
+      function arco(z:number) {
+        const arranque=1.97;
+        const remate=new THREE.Shape();
+        remate.moveTo(-hueco,arranque);
+        remate.absellipse(0,arranque,hueco,.66,Math.PI,0,true);
+        remate.lineTo(hueco,altura);
+        remate.lineTo(-hueco,altura);
+        remate.closePath();
+        malla(new THREE.ExtrudeGeometry(remate,{depth:.32,bevelEnabled:false}),papel,0,piso,z-.16);
+        for(const [radio,grosor,tono] of [[hueco,.098,acento],[hueco+.09,.023,bronce]] as const) {
+          const curva=new THREE.EllipseCurve(0,arranque,radio,.66+radio-hueco,0,Math.PI);
+          const puntos=curva.getPoints(32).map(p=>new THREE.Vector3(p.x,p.y,0));
+          const perfil=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(puntos),32,grosor,8,false);
+          for(const lado of [-1,1]) {
+            malla(perfil,tono,0,piso,z+lado*.174);
+            caja(lado*radio,piso+arranque/2,z,grosor*2,arranque,.48,tono);
+          }
+        }
+        for(const lado of [-1,1]) {
+          caja(lado*hueco,piso+arranque,z,.31,.095,.57,caliza);
+          caja(lado*hueco,piso+.14,z,.31,.28,.56,caliza);
+        }
+      }
+
+      function cupula(centro:number,largo:number,y:number) {
+        const radio=1.94;
+        const techo=new THREE.Shape();
+        techo.moveTo(-ancho,-largo/2);
+        techo.lineTo(ancho,-largo/2);
+        techo.lineTo(ancho,largo/2);
+        techo.lineTo(-ancho,largo/2);
+        techo.closePath();
+        const huecoCircular=new THREE.Path();
+        huecoCircular.absarc(0,0,radio,0,Math.PI*2,true);
+        techo.holes.push(huecoCircular);
+        malla(new THREE.ShapeGeometry(techo,32),caliza,0,y,centro).rotation.x=Math.PI/2;
+        const cielo=lienzo(32,256);
+        const luz=cielo.ctx.createLinearGradient(0,0,0,256);
+        luz.addColorStop(0,'#fdf8dc');
+        luz.addColorStop(.55,'#acced7');
+        luz.addColorStop(1,'#f9f2d9');
+        cielo.ctx.fillStyle=luz;
+        cielo.ctx.fillRect(0,0,32,256);
+        const cristal=new THREE.Mesh(new THREE.SphereGeometry(radio,48,20,0,Math.PI*2,0,Math.PI/2),
+          new THREE.MeshBasicMaterial({map:textura(cielo.superficie),side:THREE.BackSide,toneMapped:false}));
+        cristal.scale.y=.68;
+        cristal.position.set(0,y,centro);
+        escena.add(cristal);
+        const nervio=new THREE.TorusGeometry(radio,.035,6,40,Math.PI);
+        for(let i=0;i<8;i++) {
+          const costilla=malla(nervio,acento,0,y,centro);
+          costilla.scale.y=.68;
+          costilla.rotation.y=i*Math.PI/8;
+        }
+        for(const angulo of [0,.38,.76,1.14,1.46]) {
+          const aro=new THREE.TorusGeometry(radio*Math.cos(angulo),angulo===0?.105:.029,8,64);
+          malla(aro,bronce,0,y+radio*.68*Math.sin(angulo),centro).rotation.x=Math.PI/2;
+        }
+        cilindro(0,y+radio*.68-.04,centro,.23,.17,.12,bronce);
+      }
+
+      function artesonado(centro:number,largo:number,y:number) {
+        const filas=Math.round(largo/1.6);
+        caja(0,y+.09,centro,ancho*2,.18,largo,caliza);
+        for(const x of [-1.56,0,1.56]) {
+          caja(x,y-.05,centro,.15,.12,largo,madera);
+          caja(x,y-.116,centro,.04,.015,largo,bronce);
+        }
+        for(let j=1;j<filas;j++) {
+          caja(0,y-.045,centro+largo*(j/filas-.5),ancho*2,.09,.13,madera);
+        }
+      }
+
+      // Un único paisaje continuo por pared, detrás de la carpintería real.
+      const jardin=lienzo(1536,256);
+      const paisaje=jardin.ctx;
+      const cielo=paisaje.createLinearGradient(0,0,0,256);
+      cielo.addColorStop(0,'#90bacd');
+      cielo.addColorStop(.65,'#fff2cd');
+      cielo.addColorStop(1,'#bec9a9');
+      paisaje.fillStyle=cielo;
+      paisaje.fillRect(0,0,1536,256);
+      for (const [capa,color] of ['#a0b8a2','#77937d','#496f59'].entries()) {
+        for(let x=0;x<1560;x+=16+azar()*45) {
+          const alto=40+azar()*95;
+          const y=188+capa*36;
+          paisaje.fillStyle=color;
+          paisaje.beginPath();
+          paisaje.ellipse(x,y,18+azar()*44,alto,0,0,Math.PI*2);
+          paisaje.fill();
+          for(let hoja=0;hoja<120;hoja++) {
+            paisaje.fillRect(x+azar()*54-27,y-alto+azar()*50,4,5);
+          }
+        }
+      }
+      const exterior=textura(jardin.superficie);
       for (const [i, frente] of inicioSalas.entries()) {
         const trasera=inicioSalas[i+1]??fondo, centro=(frente+trasera)/2;
         const largo=frente-trasera;
         const alto=i===0?altoEntrada:altura;
-        const antepecho=alto-.59;
+        const antepecho=alto-.75;
         const semiancho=ancho;
         caja(0,piso-.08,centro,semiancho*2+.2,.16,largo,piedra);
         const anchoSuelo=ancho*2-.25;
@@ -804,27 +930,26 @@ const artePortada = {
         superficie.rotation.x=-Math.PI/2;
         superficie.position.set(0,piso+.009,centro);
         escena.add(superficie);
-        caja(0,piso+alto,centro,semiancho*2+.3,.18,largo,papel);
+        if(i===0) cupula(centro,largo,piso+alto);
+        else artesonado(centro,largo,piso+alto);
         for (const lado of [-1,1]) {
+          caja(lado*(ancho-.18),piso+.094,centro,.12,.188,largo,acento);
+          caja(lado*(ancho-.19),piso+.195,centro,.15,.034,largo,bronce);
+          caja(lado*(ancho-.19),piso+alto-.075,centro,.2,.15,largo,caliza);
+          caja(lado*(ancho-.24),piso+alto-.15,centro,.19,.035,largo,bronce);
           if (i <= 1) {
-            caja(lado*semiancho,piso+alto/2,centro,.25,alto,largo,papel);
+            caja(lado*semiancho,piso+alto/2,centro,.25,alto,largo,papel).material=estuco;
             continue;
           }
-          caja(lado*semiancho,piso+antepecho/2,centro,.25,antepecho,largo,papel);
-          caja(lado*(semiancho-.18),piso+.108,centro,.12,.216,largo,piedra);
+          caja(lado*semiancho,piso+antepecho/2,centro,.25,antepecho,largo,papel).material=estuco;
           caja(lado*(semiancho-.18),piso+antepecho,centro,.19,.085,largo,piedra);
-          caja(lado*(semiancho-.10),piso+alto-.105,centro,.22,.15,largo,papel);
+          plano(exterior,largo+.2,.75,lado*(ancho+.05),piso+antepecho+.375,centro,-lado*Math.PI/2);
           const paso=largo/vanos;
           for (let k=0;k<vanos;k++) {
             const z=frente-(k+.5)*paso;
-            const y=piso+antepecho+.25;
-            const vidrio=caja(lado*semiancho,y,z,.042,.43,paso-.22,piedra);
-            vidrio.material=new THREE.MeshStandardMaterial({
-              color:piedra,emissive:piedra,emissiveIntensity:.32,
-              transparent:true,opacity:.76,roughness:.24,depthWrite:false,
-            });
-            for (const dz of [-paso/2+.065,0,paso/2-.065]) caja(lado*semiancho,y,z+dz,.14,.47,.047,tinta);
-            caja(lado*semiancho,y, z,.15,.035,paso-.16,tinta);
+            const y=piso+antepecho+.3;
+            for (const dz of [-paso/2,0]) caja(lado*semiancho,y,z+dz,.14,.65,.047,tinta);
+            caja(lado*semiancho,y,z,.15,.035,paso,tinta);
             const luz=new THREE.PointLight('#d5e0e0',3.3,4,2);
             luz.position.set(lado*(semiancho-.41),y-.24,z);
             if (lado===1 && k===Math.floor(vanos/2)) escena.add(luz);
@@ -832,16 +957,14 @@ const artePortada = {
         }
         const alturaMuro=altura;
         if (i===0) {
-          caja(0,piso+alto/2,frente,semiancho*2,alto,.32,papel);
+          caja(0,piso+alto/2,frente,semiancho*2,alto,.32,papel).material=estuco;
         } else {
           for (const lado of [-1,1]) {
-            caja(lado*(ancho+hueco)/2,piso+alturaMuro/2,frente,ancho-hueco,alturaMuro,.32,papel);
-            caja(lado*hueco,piso+1.22,frente,.17,2.44,.47,acento);
+            caja(lado*(ancho+hueco)/2,piso+alturaMuro/2,frente,ancho-hueco,alturaMuro,.32,papel).material=estuco;
           }
-          caja(0,piso+(alturaMuro+2.44)/2,frente,hueco*2,alturaMuro-2.44,.32,papel);
-          caja(0,piso+2.44,frente,hueco*2+.17,.16,.47,acento);
-          placa(salas[i].nombre,1.84,0,piso+2.79,frente+.21);
-          placa(salas[i-1].nombre,1.84,0,piso+2.79,frente-.21,Math.PI);
+          arco(frente);
+          placa(salas[i].nombre,1.84,0,piso+2.96,frente+.21);
+          placa(salas[i-1].nombre,1.84,0,piso+2.96,frente-.21,Math.PI);
         }
       }
       caja(0,piso+altura/2,fondo,ancho*2,altura,.30,papel);
@@ -1131,7 +1254,7 @@ const artePortada = {
       const etapas = salas.flatMap((sala, indice) => {
         const umbral = {
           sala: indice, titulo: sala.nombre, texto: '', obra: false, tipo: null,
-          posicion: vector(0,alturaVista,inicioSalas[indice]-.95), direccion: frontal, encuadre: undefined,
+          posicion: vector(0,alturaVista,inicioSalas[indice]-.95), direccion: vector(0,.14,-1).normalize(), encuadre: undefined,
         };
         const cuadros = obras.filter(obra=>obra.sala===indice).map(obra => {
           const distancia = Math.max(1.63, obra.ancho*.74, obra.alto*1.10);
@@ -1165,6 +1288,12 @@ const artePortada = {
       const comenzar = document.querySelector<HTMLButtonElement>('#comenzar')!;
       const volver = document.querySelector<HTMLButtonElement>('#volver-portada')!;
       const botonAnterior = document.querySelector<HTMLButtonElement>('#anterior')!;
+      const verCupula = document.querySelector<HTMLButtonElement>('#ver-cupula')!;
+      const retrato = etapas[0];
+      const vistaCupula = {
+        ...retrato, posicion:vector(0,piso+1.25,inicioSalas[0]-.58),
+        direccion:vector(0,.93,-1).normalize(), encuadre:undefined,
+      };
       const botonSiguiente = document.querySelector<HTMLButtonElement>('#siguiente')!;
       const movimiento = document.querySelector<HTMLButtonElement>('#movimiento')!;
       const demoParada = document.querySelector<HTMLButtonElement>('#demo-parada')!;
@@ -1197,6 +1326,7 @@ const artePortada = {
         ubicacion.textContent = `${indice+1} de ${etapas.length}`;
         contacto.hidden = !ultima;
         botonAnterior.hidden = indice === 0;
+        verCupula.hidden = indice !== 0;
         botonSiguiente.textContent = ultima ? 'Terminar visita' : siguiente.obra ? 'Ver siguiente cuadro →' : 'Pasar a la siguiente sala →';
         botonAnterior.disabled = botonSiguiente.disabled = false;
       }
@@ -1211,7 +1341,7 @@ const artePortada = {
       function aplicarAngulo(angulo:number) {
         camara.fov=angulo;
         if (museo.dataset.pantalla === 'portada' && anchoRender && altoRender) {
-          const { ancho, distancia } = etapas[0].encuadre!;
+          const { ancho, distancia } = retrato.encuadre!;
           const semiancho = ancho / (4 * distancia * Math.tan(THREE.MathUtils.degToRad(angulo / 2)) * camara.aspect);
           const margen = Math.max(0, .46 - semiancho);
           const desplazamiento = Math.min(camara.aspect < 1 ? .10 : .23, margen);
@@ -1226,6 +1356,7 @@ const artePortada = {
       function irA(indice:number, directo = false) {
         if (indice < 0 || indice >= etapas.length) return;
         if (directo || reducir || indice === pasoActual) {
+          if (indice !== 0 || museo.dataset.pantalla==='portada') cambiarVistaInicial(false);
           viaje = undefined;
           pasoActual = indice;
           repintarGuia = true;
@@ -1239,10 +1370,24 @@ const artePortada = {
         }
         if (viaje) return;
         viaje = {desde:pasoActual,hasta:indice};
+        verCupula.disabled=true;
         museo.dataset.avanzando = '';
         botonAnterior.disabled = botonSiguiente.disabled = true;
         document.querySelector('#estado-guia')!.textContent = 'Avanzando por la galería';
       }
+
+      function cambiarVistaInicial(activa:boolean) {
+        etapas[0]=activa ? vistaCupula : retrato;
+        tramos[0].points[0]=etapas[0].posicion;
+        tramos[0].needsUpdate=true;
+        verCupula.disabled=false;
+        verCupula.setAttribute('aria-pressed',String(activa));
+        verCupula.textContent=activa ? 'Ver retrato' : 'Ver cúpula';
+      }
+      verCupula.addEventListener('click',()=>{
+        cambiarVistaInicial(etapas[0]===retrato);
+        irA(0,true);
+      });
 
       const miradaRuta = new THREE.Vector3();
       const objetivoCamara = new THREE.Vector3();
@@ -1254,10 +1399,7 @@ const artePortada = {
         return miradaRuta.set(Math.sin(angulo),THREE.MathUtils.lerp(desde.y,hacia.y,t),-Math.cos(angulo));
       }
       function avanceSuave(t:number) {
-        const rampa=.19;
-        if(t<rampa) return t*t/(2*rampa*(1-rampa));
-        if(t>1-rampa) return 1-(1-t)**2/(2*rampa*(1-rampa));
-        return (t-rampa/2)/(1-rampa);
+        return THREE.MathUtils.smootherstep(t,0,1);
       }
 
       function actualizarVisita(tiempo:number) {
@@ -1273,8 +1415,9 @@ const artePortada = {
         const origen = etapas[indice], destino = etapas[indice+1];
         const miradaIntermedia = origen.obra && destino.obra && origen.sala === destino.sala
           ? objetivoCamara.subVectors(destino.posicion,origen.posicion).normalize() : frontal;
-        if (u < .5) orientar(origen.direccion,miradaIntermedia,THREE.MathUtils.smoothstep(u,0,.5));
-        else orientar(miradaIntermedia,destino.direccion,THREE.MathUtils.smoothstep(u,.5,1));
+        const giro = viaje.hasta>viaje.desde ? t : 1-t;
+        if (giro < .5) orientar(origen.direccion,miradaIntermedia,THREE.MathUtils.smootherstep(giro,0,.5));
+        else orientar(miradaIntermedia,destino.direccion,THREE.MathUtils.smootherstep(giro,.5,1));
         camara.lookAt(objetivoCamara.copy(camara.position).add(miradaRuta));
         aplicarAngulo(THREE.MathUtils.lerp(anguloDeVista(origen),anguloDeVista(destino),u));
         if (t===1) {
