@@ -32,12 +32,12 @@ const idiomas = [
   ['Francés','B1 (DELF)','FR','Intercambio escolar de diez días en Francia.'],
   ['Italiano','B1 (OLS)','IT','Diez meses de Erasmus en la Universidad de Padua.'],
 ];
-const salas: {nombre:string; piezas:Pieza[]}[] = [
+const salas: {nombre:string; piezas:Pieza[]; esProyectos?:boolean}[] = [
   { nombre: 'Sala principal', piezas: [['Juan Moraga Martín-Romo','JM',perfil]] },
   { nombre: 'Sobre mí', piezas: [
     ...formacion,
   ] },
-  { nombre: 'Proyectos', piezas: proyectos },
+  { nombre: 'Proyectos', piezas: proyectos, esProyectos: true },
   { nombre: 'Experiencia', piezas: experiencia },
   { nombre: 'Idiomas', piezas: idiomas.map(([idioma,nivel,tipo,detalle]) => [
     idioma,tipo,detalle ? `${nivel}. ${detalle}` : 'Nivel nativo.',
@@ -237,7 +237,7 @@ const artePortada = {
   <script>
     import * as THREE from 'three';
 
-    type Sala = { nombre: string; piezas: [string, string, string][] };
+    type Sala = { nombre: string; piezas: [string, string, string][]; esProyectos?: boolean };
     type Obra = { tipo: string; titulo: string; texto: string; sala: number; punto: THREE.Vector3; normal: THREE.Vector3; ancho: number; alto: number };
 
     const museo = document.querySelector<HTMLElement>('#museo')!;
@@ -945,7 +945,7 @@ const artePortada = {
             dorado: ['#373e4c',piedra,papel],
             negro: [tinta,acento,piedra],
           };
-          const esProyecto = sala.piezas === proyectos;
+          const esProyecto = sala.esProyectos;
           const [base,filete,interior] = esProyecto ? acabados[estilo] : molduras[estilo].map(material);
           function liston(cx:number, cy:number, profundidad:number, ancho:number, alto:number, grueso:number, acabado:THREE.Material) {
             const vertical = acabado===nogal && alto>ancho;
