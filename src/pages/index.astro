@@ -703,22 +703,39 @@ const artePortada = {
         return objeto;
       }
 
-      function placa(texto: string, w: number, x: number, y: number, z: number, giro = 0) {
+      function placa(texto: string, w: number, x: number, y: number, z: number, giro = 0, tecnica?: string) {
         const { superficie, ctx } = lienzo(1024, 192);
+        const fuente = 'bold 76px Georgia, serif';
+        ctx.font = fuente;
+        const lineas = [''];
+        for (const palabra of texto.split(' ')) {
+          const ultima = lineas.length-1;
+          const linea = (lineas[ultima]+' '+palabra).trim();
+          if (ctx.measureText(linea).width > 940) lineas.push(palabra);
+          else lineas[ultima] = linea;
+        }
+        superficie.height = lineas.length*84 + 64 + (tecnica ? 72 : 0);
+        const alto = w*superficie.height/superficie.width;
+        if (tecnica !== undefined) y -= alto/2;
         const soporte = caja(x-Math.sin(giro)*.027,y,z-Math.cos(giro)*.027,
-          w+.035,w*.1875+.035,.034,tinta);
+          w+.035,alto+.035,.034,tinta);
         soporte.rotation.y = giro;
         ctx.fillStyle = papel;
-        ctx.fillRect(0, 0, 1024, 192);
+        ctx.fillRect(0, 0, 1024, superficie.height);
         ctx.fillStyle = tinta;
         ctx.strokeStyle = acento;
         ctx.lineWidth = 3;
-        ctx.strokeRect(14,14,996,164);
-        ctx.font = '600 60px sans-serif';
+        ctx.strokeRect(14,14,996,superficie.height-28);
+        ctx.font = fuente;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(texto, 512, 96, 940);
-        return plano(textura(superficie), w, w * 0.1875, x, y, z, giro);
+        lineas.forEach((linea,i)=>ctx.fillText(linea,512,74+i*84));
+        if (tecnica) {
+          ctx.fillStyle = acento;
+          ctx.font = '600 60px sans-serif';
+          ctx.fillText(tecnica,512,superficie.height-66);
+        }
+        return plano(textura(superficie), w, alto, x, y, z, giro);
       }
 
       const suelo = lienzo(512,512);
@@ -967,6 +984,12 @@ const artePortada = {
         return superficie;
       }
 
+      const tecnicas: Record<string,string> = {
+        red:'Cisco Packet Tracer',
+        badminton:'C# · WinForms · MySQL',
+        grafo:'Java · BFS y DFS',
+        rutas:'MATLAB · Heurísticas',
+      };
       for (const [i, sala] of salas.entries()) {
         for (const [titulo, tipo, texto] of sala.piezas) {
           const {pared,sitio,ancho:w,alto:h,marco:estilo} = exposicion[tipo];
@@ -1012,7 +1035,8 @@ const artePortada = {
           marco(.027,.023,.078,interior);
           if (estilo === 'dorado') marco(.061,.014,.091,esProyecto?laton:material(piedra));
           const cuadro = plano(textura(arte), w, h, x+normal.x*.054, y, z+normal.z*.054, giro);
-          placa(titulo, Math.min(1.46, w), x+normal.x*.06, y-h/2-.20,z+normal.z*.06,giro);
+          const anchoPlaca = Math.max(1.14,Math.min(1.46,w+.1));
+          placa(titulo,anchoPlaca,x+normal.x*.06,y-h/2-.19,z+normal.z*.06,giro,tecnicas[tipo] ?? '');
           foco(x+normal.x*1.35,z+normal.z*1.35,new THREE.Vector3(x,y,z),i===0?43:29,i===0?altoEntrada:altura);
           const obra: Obra = { tipo, titulo, texto, sala: i, punto: cuadro.position, normal, ancho: w, alto: h };
           obras.push(obra);
@@ -1062,17 +1086,43 @@ const artePortada = {
       planta(2.66,inicioSalas[3]-1.12,piedra);
       asiento(2.52,inicioSalas[4]-4.49,tinta);
 
-      // Expositor bajo en un rincón sin cuadros de Proyectos.
-      const expositorX=2.57, expositorZ=inicioSalas[2]-7.99;
-      caja(expositorX,piso+.34,expositorZ,.74,.68,1.08,tinta);
-      caja(expositorX,piso+.705,expositorZ,.80,.045,1.14,piedra);
-      const cristal=caja(expositorX,piso+.87,expositorZ,.76,.28,1.11,'#d7e6e5');
+      // Vitrina entre Redes y Grafos, con el camino inicial de la demo.
+      const expositorX=2.43, expositorZ=inicioSalas[2]-4.24;
+      caja(expositorX,piso+.405,expositorZ,.86,.81,.72,tinta);
+      caja(expositorX,piso+.83,expositorZ,.94,.04,.80,piedra);
+      const cristal=caja(expositorX,piso+1.12,expositorZ,.92,.54,.78,'#d7e6e5');
       cristal.material=new THREE.MeshStandardMaterial({color:'#d7e6e5',transparent:true,opacity:.11,
         roughness:.25,depthWrite:false});
-      for (let i=0;i<3;i++) {
-        const objeto=malla(new THREE.DodecahedronGeometry(.075+i*.015,0),acento,
-          expositorX,piso+.80,expositorZ+(i-1)*.27);
-        objeto.rotation.set(.35,i*.7,.40);
+      const maqueta = new THREE.Group();
+      maqueta.position.set(expositorX,piso+1.08,expositorZ);
+      maqueta.rotation.y = -Math.PI/4;
+      escena.add(maqueta);
+      const camino = recorrerGrafo('bfs',origenGrafo.value,destinoGrafo.value).camino;
+      const nodos = new Map<string,THREE.Vector3>();
+      const esfera = new THREE.SphereGeometry(.055,16,12);
+      const varilla = new THREE.CylinderGeometry(1,1,1,10);
+      const vertical = new THREE.Vector3(0,1,0);
+      function unir(a:THREE.Vector3,b:THREE.Vector3,radio:number,acabado:THREE.Material) {
+        const direccion = b.clone().sub(a);
+        const barra = new THREE.Mesh(varilla,acabado);
+        barra.position.lerpVectors(a,b,.5);
+        barra.scale.set(radio,direccion.length(),radio);
+        barra.quaternion.setFromUnitVectors(vertical,direccion.normalize());
+        maqueta.add(barra);
+      }
+      for (const [nombre,[x,y]] of Object.entries(posicionesGrafo)) {
+        const nodo = new THREE.Mesh(esfera,camino.includes(nombre)?fileteLaton:laton);
+        nodo.position.set((x-182)*.003,(123-y)*.0025,(y-123)*.0018);
+        nodos.set(nombre,nodo.position);
+        maqueta.add(nodo);
+        unir(new THREE.Vector3(nodo.position.x,-.23,nodo.position.z),nodo.position,.006,lacado);
+      }
+      for (const [a,vecinos] of grafoDemo) {
+        for (const b of vecinos) {
+          if (a>=b) continue;
+          const destacado = camino.some((nombre,i)=>nombre===a && camino[i+1]===b || nombre===b && camino[i+1]===a);
+          unir(nodos.get(a)!,nodos.get(b)!,destacado ? .019 : .012,destacado ? fileteLaton : lacado);
+        }
       }
 
       const vector = (x:number,y:number,z:number) => new THREE.Vector3(x,y,z);
@@ -1085,11 +1135,13 @@ const artePortada = {
         };
         const cuadros = obras.filter(obra=>obra.sala===indice).map(obra => {
           const distancia = Math.max(1.63, obra.ancho*.74, obra.alto*1.10);
-          const posicion = obra.punto.clone().addScaledVector(obra.normal,distancia);
+          const centro = obra.punto.clone();
+          centro.y -= sala.esProyectos ? .23 : .16;
+          const posicion = centro.clone().addScaledVector(obra.normal,distancia);
           return {
             sala: indice, titulo: obra.titulo, texto: obra.texto, obra: true, tipo: obra.tipo,
-            posicion, direccion: obra.punto.clone().sub(posicion).normalize(),
-            encuadre: { ancho: obra.ancho+.26, alto: obra.alto+.26, distancia },
+            posicion, direccion: centro.sub(posicion).normalize(),
+            encuadre: { ancho: Math.max(1.2,obra.ancho+.26), alto: obra.alto+(sala.esProyectos ? .72 : .58), distancia },
           };
         });
         return indice===0 ? cuadros : [umbral,...cuadros];
