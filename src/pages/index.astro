@@ -734,6 +734,46 @@ const artePortada = {
       mapaSuelo.wrapS=mapaSuelo.wrapT=THREE.RepeatWrapping;
       mapaSuelo.repeat.set(5,5);
       const materialSuelo=new THREE.MeshStandardMaterial({map:mapaSuelo,roughness:.82});
+      const vanos=5;
+
+      function materialSueloProyectos(anchoSala:number,largo:number) {
+        const escala=96; // Píxeles por unidad de la escena en ambos ejes.
+        const {superficie,ctx}=lienzo(Math.ceil(anchoSala*escala),Math.ceil(largo*escala));
+        const losa=.80*escala;
+        const tonos=['#999e96','#a2a69e','#a6aaa2','#9da198','#a0a59c'];
+        ctx.fillStyle='#81877f';
+        ctx.fillRect(0,0,superficie.width,superficie.height);
+        for (let fila=0;fila*losa<superficie.height;fila++) {
+          for (let col=0;col*losa<superficie.width;col++) {
+            const x=col*losa, y=fila*losa;
+            ctx.drawImage(suelo.superficie,x+1,y+1,losa-1,losa-1);
+            ctx.fillStyle=tonos[(fila*3+col*2+fila*col)%tonos.length];
+            ctx.globalAlpha=.48;
+            ctx.fillRect(x+1,y+1,losa-1,losa-1);
+            ctx.globalAlpha=1;
+          }
+        }
+
+        // El borde superior de la textura corresponde al fondo de la sala.
+        const paso=largo/vanos;
+        const franja=.88*escala, cristal=(paso-.22)*escala;
+        const travesano=.065*escala;
+        ctx.fillStyle='rgba(219,232,237,.53)';
+        ctx.filter='blur(3px)';
+        for (let k=0;k<vanos;k++) {
+          ctx.save();
+          ctx.translate(anchoSala*.53*escala,(largo-(k+.5)*paso)*escala);
+          ctx.transform(1,-.28,0,1,0,0);
+          for (const x of [0,(franja+travesano)/2]) {
+            for (const y of [-cristal/2,travesano/2]) {
+              ctx.fillRect(x,y,(franja-travesano)/2,(cristal-travesano)/2);
+            }
+          }
+          ctx.restore();
+        }
+        return new THREE.MeshStandardMaterial({map:textura(superficie),roughness:.82});
+      }
+
       for (const [i, frente] of inicioSalas.entries()) {
         const trasera=inicioSalas[i+1]??fondo, centro=(frente+trasera)/2;
         const largo=frente-trasera;
@@ -741,7 +781,9 @@ const artePortada = {
         const antepecho=alto-.59;
         const semiancho=ancho;
         caja(0,piso-.08,centro,semiancho*2+.2,.16,largo,piedra);
-        const superficie=new THREE.Mesh(new THREE.PlaneGeometry(ancho*2-.25,largo),materialSuelo);
+        const anchoSuelo=ancho*2-.25;
+        const acabadoSuelo=salas[i].esProyectos ? materialSueloProyectos(anchoSuelo,largo) : materialSuelo;
+        const superficie=new THREE.Mesh(new THREE.PlaneGeometry(anchoSuelo,largo),acabadoSuelo);
         superficie.rotation.x=-Math.PI/2;
         superficie.position.set(0,piso+.009,centro);
         escena.add(superficie);
@@ -755,7 +797,6 @@ const artePortada = {
           caja(lado*(semiancho-.18),piso+.108,centro,.12,.216,largo,piedra);
           caja(lado*(semiancho-.18),piso+antepecho,centro,.19,.085,largo,piedra);
           caja(lado*(semiancho-.10),piso+alto-.105,centro,.22,.15,largo,papel);
-          const vanos=5;
           const paso=largo/vanos;
           for (let k=0;k<vanos;k++) {
             const z=frente-(k+.5)*paso;
