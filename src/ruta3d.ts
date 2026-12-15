@@ -1,129 +1,101 @@
-import * as THREE from 'three';
+﻿import * as THREE from 'three';
 
 type Ciudad={nombre:string;lat:number;lon:number};
 
-// Las dos vistas usan la misma distribución. La vitrina tiene soportes más altos.
-export function crearMaqueta(ciudades:Ciudad[],inicial:number[],altura=1) {
+// El PNG guarda cotas en intervalos de 14 m. El valor cero delimita el mar.
+// La proyección y el recuadro de Canarias se corresponden con la cuadrícula del PNG.
+function topografia(imagen:HTMLImageElement) {
+  const {width:w,height:h}=imagen;
+  const canvas=document.createElement('canvas');
+  canvas.width=w; canvas.height=h;
+  const ctx=canvas.getContext('2d')!;
+  ctx.drawImage(imagen,0,0);
+  const datos=ctx.getImageData(0,0,w,h).data;
+  const geometria=new THREE.PlaneGeometry(.768,.6,w-1,h-1).rotateX(-Math.PI/2);
+  const vertices=geometria.getAttribute('position');
+  const colores=new Float32Array(w*h*3);
+  const paleta=['#719a6b','#a1b770','#cfb879','#b68450','#876448','#fff3d4'].map(c=>new THREE.Color(c));
+  const color=new THREE.Color();
+  for(let i=0;i<w*h;i++) {
+    const cota=datos[i*4];
+    if(!cota) {
+      vertices.setY(i,0);
+      color.set('#124759');
+    } else {
+      vertices.setY(i,.012+cota*.00038);
+      const nivel=Math.min(4.999,(cota-1)/34);
+      color.copy(paleta[Math.floor(nivel)]).lerp(paleta[Math.ceil(nivel)],nivel%1);
+      if(cota%18<2) color.multiplyScalar(.85);
+    }
+    color.toArray(colores,3*i);
+  }
+  geometria.setAttribute('color',new THREE.BufferAttribute(colores,3));
+  geometria.computeVertexNormals();
+  return new THREE.Mesh(geometria,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.72}));
+}
+
+export function crearMaqueta(ciudades:Ciudad[],inicial:number[],redibujar:()=>void) {
   const modelo=new THREE.Group();
-  const oro=new THREE.MeshStandardMaterial({color:'#edbc69',metalness:.36,roughness:.34});
-  const bronce=new THREE.MeshStandardMaterial({color:'#a38b67',metalness:.32});
-  const jade=new THREE.MeshStandardMaterial({color:'#52c8ab',roughness:.28});
-  const esfera=new THREE.SphereGeometry(.024,20,14);
-  const varilla=new THREE.CylinderGeometry(1,1,1,10);
-  const vertical=new THREE.Vector3(0,1,0);
-  const puntos=ciudades.map(({lon,lat})=>new THREE.Vector3(
-    (lon+3.27)*.057,altura*(.115+.042*Math.cos(lon*1.6)),(40.32-lat)*.074
-  ));
-  const barras=puntos.map((p,i)=>{
+  const oro=new THREE.MeshStandardMaterial({color:'#ffd47e',metalness:.32,roughness:.32,emissive:'#5c340c'});
+  const jade=new THREE.MeshStandardMaterial({color:'#49efbf',emissive:'#096a53'});
+  const puntos=ciudades.map(({lon,lat})=>new THREE.Vector3((lon+2.55)*.052,.09,(39.88-lat)*.068));
+  const agua=new THREE.MeshStandardMaterial({color:'#133d4c',roughness:.32});
+  const base=new THREE.Mesh(new THREE.BoxGeometry(.78,.023,.62),agua);
+  base.position.y=.012;
+  modelo.add(base);
+  const imagen=new Image();
+  imagen.onload=()=>{
+    const terreno=topografia(imagen);
+    terreno.position.y=.024;
+    modelo.add(terreno);
+    redibujar();
+  };
+  imagen.src=import.meta.env.BASE_URL+'relieve-espana.png';
+  for(const [x,z,w,d] of [[0,.312,.79,.006],[0,-.312,.79,.006],[.392,0,.006,.62],[-.392,0,.006,.62],
+    [-.305,.214,.16,.002],[-.223,.26,.002,.094]]) {
+    const filete=new THREE.Mesh(new THREE.BoxGeometry(w,.005,d),oro);
+    filete.position.set(x,.026,z);
+    modelo.add(filete);
+  }
+  const esfera=new THREE.SphereGeometry(.012,18,12);
+  const soporte=new THREE.CylinderGeometry(.0025,.0025,.067,10);
+  const arco=new THREE.MeshStandardMaterial({color:'#ffbb4b',emissive:'#9d4909',roughness:.3});
+  const tramos=puntos.map((p,i)=>{
     const nodo=new THREE.Mesh(esfera,i===inicial[0]?jade:oro);
     nodo.position.copy(p);
-    const pie=new THREE.Mesh(varilla,bronce);
-    pie.position.set(p.x,p.y/2,p.z);
-    pie.scale.set(.004,p.y,.004);
-    const tramo=new THREE.Mesh(varilla,oro);
+    const pie=new THREE.Mesh(soporte,oro);
+    pie.position.set(p.x,.057,p.z);
+    const tramo=new THREE.Mesh(new THREE.BufferGeometry(),arco);
     modelo.add(nodo,pie,tramo);
     return tramo;
   });
-  function conectar(ruta:number[]) {
-    ruta.forEach((indice,i)=>{
-      const a=puntos[indice],b=puntos[ruta[(i+1)%ruta.length]];
-      const tramo=barras[i];
-      tramo.position.lerpVectors(a,b,.5);
-      tramo.scale.set(.0075,a.distanceTo(b),.0075);
-      tramo.quaternion.setFromUnitVectors(vertical,b.clone().sub(a).normalize());
-    });
-  }
-  conectar(inicial);
-  return {modelo,puntos,conectar};
-}
-
-export function visorRuta(mapa:HTMLCanvasElement,ciudades:Ciudad[],inicial:number[]) {
-  const ctx=mapa.getContext('2d')!;
-  const render=new THREE.WebGLRenderer({antialias:true});
-  const escena=new THREE.Scene();
-  escena.background=new THREE.Color('#142c29');
-  const luz=new THREE.DirectionalLight('#fff4d8',2.5);
-  luz.position.set(-2,4,1);
-  const pieza=crearMaqueta(ciudades,inicial);
-  escena.add(pieza.modelo,luz,new THREE.HemisphereLight('#fffdf3','#82958e',1.45));
-  const base=new THREE.Mesh(new THREE.BoxGeometry(.78,.027,.56),
-    new THREE.MeshStandardMaterial({color:'#215449',roughness:.5}));
-  base.position.y=-.014;
-  escena.add(base);
-  const camara=new THREE.OrthographicCamera(-.53,.53,.36,-.36,.01,8);
-  const viajero=new THREE.Mesh(new THREE.SphereGeometry(.021,20,14),
-    new THREE.MeshBasicMaterial({color:'#fffbe9'}));
-  escena.add(viajero);
-  let orden=inicial, fotograma=0;
-  function pintar() {
-    render.render(escena,camara);
-    const w=mapa.width,h=mapa.height;
-    ctx.drawImage(render.domElement,0,0,w,h);
-    const tamano=THREE.MathUtils.clamp(Math.round(14*w/Math.max(1,mapa.clientWidth)),24,36);
-    ctx.font='bold '+tamano+'px Georgia';
-    ctx.textAlign='center';
-    ctx.textBaseline='middle';
-    ctx.lineJoin='round';
-    const posiciones=pieza.puntos.map(p=>{
-      const v=p.clone().project(camara);
-      return {x:w*(1+v.x)/2,y:h*(1-v.y)/2};
-    });
-    const etiquetas:{x:number;y:number;r:number}[]=[];
-    for(const [i,p] of posiciones.entries()) {
-      const texto=ciudades[i].nombre;
-      const r=ctx.measureText(texto).width/2+6;
-      const x=THREE.MathUtils.clamp(p.x,r,w-r);
-      const margen=29+tamano/2;
-      let y=p.y-margen;
-      for(const desplazamiento of [-margen,margen,-2*margen,2*margen,-3*margen,3*margen]) {
-        const candidato=p.y+desplazamiento;
-        if(candidato<tamano/2+4 || candidato>h-tamano/2-4) continue;
-        if(etiquetas.some(e=>Math.abs(e.x-x)<r+e.r && Math.abs(e.y-candidato)<tamano+5)) continue;
-        if(posiciones.some(q=>Math.abs(q.x-x)<r+21 && Math.abs(q.y-candidato)<margen-3)) continue;
-        y=candidato;
-        break;
-      }
-      etiquetas.push({x,y,r});
-      ctx.strokeStyle='#132d29';
-      ctx.lineWidth=6;
-      ctx.strokeText(texto,x,y);
-      ctx.fillStyle=i===orden[0]?'#82f5dc':'#fff4d8';
-      ctx.fillText(texto,x,y);
-    }
-  }
-  function girar(grados:number) {
-    const t=grados*Math.PI/180;
-    camara.position.set(Math.sin(t),1.45,Math.cos(t));
-    camara.lookAt(0,.08,0);
-    pintar();
-  }
+  const viajero=new THREE.Mesh(new THREE.SphereGeometry(.009,16,10),new THREE.MeshBasicMaterial({color:'#ffffff'}));
+  modelo.add(viajero);
+  let caminos:THREE.QuadraticBezierCurve3[]=[];
+  let inicio:number|undefined;
   function parar() {
-    cancelAnimationFrame(fotograma);
+    inicio=undefined;
     viajero.visible=false;
   }
-  function mostrar(ruta:number[],grados:number) {
+  function conectar(ruta:number[]) {
     parar();
-    orden=ruta;
-    pieza.conectar(orden);
-    girar(grados);
+    caminos=ruta.map((ciudad,i)=>{
+      const a=puntos[ciudad],b=puntos[ruta[(i+1)%ruta.length]];
+      const medio=a.clone().lerp(b,.5);
+      medio.y+=a.distanceTo(b)*.29;
+      const curva=new THREE.QuadraticBezierCurve3(a,medio,b);
+      tramos[i].geometry.dispose();
+      tramos[i].geometry=new THREE.TubeGeometry(curva,24,.0036,8,false);
+      return curva;
+    });
   }
-  function recorrer() {
-    parar();
-    const inicio=performance.now();
-    viajero.visible=true;
-    function paso(t:number) {
-      const avance=Math.max(0,(t-inicio)/950);
-      const i=Math.floor(avance);
-      if(i>=orden.length) { parar(); pintar(); return; }
-      viajero.position.lerpVectors(pieza.puntos[orden[i]],pieza.puntos[orden[(i+1)%orden.length]],avance-i);
-      pintar();
-      fotograma=requestAnimationFrame(paso);
-    }
-    fotograma=requestAnimationFrame(paso);
+  function recorrer() { inicio=performance.now(); viajero.visible=true; }
+  function avanzar(t:number) {
+    if(inicio===undefined) return;
+    const paso=Math.max(0,(t-inicio)/1100);
+    if(paso>=caminos.length) { parar(); return; }
+    caminos[Math.floor(paso)].getPointAt(paso%1,viajero.position);
   }
-  mapa.width=1060;
-  mapa.height=720;
-  render.setSize(mapa.width,mapa.height,false);
-  new ResizeObserver(()=>{ if(mapa.clientWidth) pintar(); }).observe(mapa);
-  return {mostrar,girar,recorrer,parar};
+  conectar(inicial);
+  return {modelo,puntos,conectar,recorrer,parar,avanzar,viajero};
 }

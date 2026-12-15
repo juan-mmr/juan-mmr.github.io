@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { taller } from './decoracion';
+import { vidrio as materialVidrio } from './realismo';
 
 type Pincel=CanvasRenderingContext2D;
 const dorado='#e7c47b';
@@ -185,8 +186,7 @@ export function premio(nogal:THREE.Material,oro:THREE.Material) {
   });
   pieza(new THREE.PlaneGeometry(.686,.286),new THREE.MeshBasicMaterial({map:placa}),0,.565,.284);
   const grupo=montar();
-  const vidrio=new THREE.Mesh(new THREE.BoxGeometry(.74,.67,.53),
-    new THREE.MeshStandardMaterial({color:'#cbfaff',transparent:true,opacity:.105,depthWrite:false}));
+  const vidrio=new THREE.Mesh(new THREE.BoxGeometry(.74,.67,.53),materialVidrio());
   vidrio.position.y=1.24;
   vidrio.add(new THREE.LineSegments(new THREE.EdgesGeometry(vidrio.geometry),
     new THREE.LineBasicMaterial({color:'#ffe5ac',opacity:.58,transparent:true})));

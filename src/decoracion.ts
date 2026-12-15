@@ -122,12 +122,26 @@ export function busto(marmol:THREE.Material,oro:THREE.Material) {
   for(const [r,y] of [[.285,.11],[.265,.99],[.313,1.063]]) torno(oro,[[r,y-.012],[r+.003,y],[r,y+.012]]);
   torno(marmol,[[0,1.09],[.165,1.09],[.16,1.14],[.099,1.17],[.09,1.26],[0,1.26]]);
   // Anillos de sección elíptica para la silueta de los hombros y la mandíbula.
-  function volumen(anillos:number[][]) {
+  function volumen(anillos:number[][],rostro=false) {
+    if(rostro) {
+      const perfil=new THREE.CatmullRomCurve3(anillos.map(([y,x,r])=>new THREE.Vector3(x,y,r)));
+      const centro=new THREE.CatmullRomCurve3(anillos.map(([y,,,z])=>new THREE.Vector3(z,y,0)));
+      anillos=perfil.getPoints(68).map(({x,y,z},i)=>[y,x,z,centro.getPoint(i/68).x]);
+    }
     const vertices:number[]=[],uv:number[]=[],indices:number[]=[];
     for(const [j,[y,rx,rz,z]] of anillos.entries()) {
       for(let i=0;i<=40;i++) {
         const a=i*Math.PI/20;
-        vertices.push(rx*Math.sin(a),y,z+rz*Math.cos(a));
+        const x=rx*Math.sin(a);
+        let profundidad=z+rz*Math.cos(a);
+        if(rostro && Math.cos(a)>0) {
+          // Pómulos, cuencas de los ojos, mentón y transición a la nariz.
+          const relieve=(u:number,v:number,w:number,h:number)=>
+            Math.exp(-(((Math.abs(x)-u)/w)**2+((y-v)/h)**2));
+          profundidad+=.016*relieve(.079,1.701,.041,.032)-.011*relieve(.057,1.746,.038,.021)
+            +.01*relieve(0,1.59,.045,.02)+.016*relieve(0,1.72,.024,.056);
+        }
+        vertices.push(x,y,profundidad);
         uv.push(i/40,j/(anillos.length-1));
         if(i && j) {
           const k=j*41+i;
@@ -150,9 +164,13 @@ export function busto(marmol:THREE.Material,oro:THREE.Material) {
   }
   volumen([[1.552,.015,.025,.113],[1.565,.058,.066,.094],[1.604,.099,.111,.047],
     [1.657,.123,.135,.021],[1.711,.14,.15,.007],[1.747,.139,.147,0],
-    [1.796,.148,.168,0],[1.868,.142,.159,-.008],[1.94,.104,.125,-.023],[1.975,0,0,-.02]]);
+    [1.796,.148,.168,0],[1.868,.142,.159,-.008],[1.94,.104,.125,-.023],[1.975,0,0,-.02]],true);
   for(const lado of [-1,1]) {
     elipse(marmol,lado*.142,1.707,-.001,.029,.052,.026,-lado*.13);
+    curva(marmol,[[lado*.151,1.679,.015],[lado*.167,1.724,.012],[lado*.153,1.747,.008]],.006);
+    curva(marmol,[[lado*.026,1.741,.15],[lado*.054,1.734,.153],[lado*.085,1.744,.139]],.003);
+    curva(marmol,[[lado*.086,1.65,-.012],[lado*.059,1.529,.063],[lado*.026,1.466,.109]],.012);
+    elipse(sombra,lado*.019,1.68,.172,.006,.003,.004);
     elipse(marmol,lado*.057,1.744,.139,.036,.014,.013);
     curva(marmol,[[lado*.016,1.773,.164],[lado*.053,1.783,.156],[lado*.092,1.774,.125]],.011);
     curva(sombra,[[lado*.026,1.742,.15],[lado*.055,1.75,.152],[lado*.085,1.744,.14]],.0025);
@@ -170,6 +188,9 @@ export function busto(marmol:THREE.Material,oro:THREE.Material) {
       .047,.034,.052,a);
   }
   for(const lado of [-1,1]) for(let i=0;i<6;i++) {
+    const r=.024*i;
+    curva(marmol,[[lado*r,1.905-r*.32,.126],[lado*(r+.018),1.887-r*.32,.154-r*.25],
+      [lado*(r+.016),1.857-r*.32,.149-r*.32],[lado*r,1.849-r*.32,.14-r*.32]],.011);
     elipse(marmol,lado*(.126+i*.006),1.847-i*.028,.071-i*.042,.036,.05,.05,lado*.45);
   }
   return montar();

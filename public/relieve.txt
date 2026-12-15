@@ -1,0 +1,16 @@
+Maqueta de España · Créditos cartográficos
+
+Contornos simplificados de Natural Earth, Admin 0 Countries a escala 1:50 000 000, dominio público.
+https://www.naturalearthdata.com/
+
+Altitudes de Mapzen Terrain Tiles, consultadas el 15 de diciembre de 2026.
+https://registry.opendata.aws/terrain-tiles/
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+Europe terrain data produced using Copernicus data and information funded by the European Union - EU-DEM layers.
+GMTED2010 data courtesy of the U.S. Geological Survey. SRTM data from NASA and USGS.
+ETOPO1 · NOAA National Centers for Environmental Information.
+
+El relieve se ha recortado y remuestreado para la vitrina, con alturas exageradas y Canarias a otra escala.
+La maqueta muestra la Península española, Baleares y Canarias. No sirve para navegación.
+Los arcos unen ciudades de ejemplo mediante distancias esféricas aproximadas, sin seguir carreteras.
