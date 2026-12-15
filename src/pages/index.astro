@@ -910,22 +910,58 @@ const artePortada = {
         }
       }
 
+      // Casetones con marquetería radial y nervios de madera en relieve.
+      const caseton=lienzo(512,512);
+      const techo=caseton.ctx;
+      for(const [borde,tono] of [[0,'#38241b'],[22,'#946539'],[31,'#dfba70'],[35,'#513424'],
+        [48,'#976e43'],[56,'#493122'],[64,'#ac8a5b'],[68,'#eddbb6']] as const) {
+        techo.fillStyle=tono;
+        techo.fillRect(borde,borde,512-2*borde,512-2*borde);
+      }
+      techo.translate(256,256);
+      const patina=techo.createRadialGradient(0,0,50,0,0,238);
+      patina.addColorStop(0,'#fffae600');
+      patina.addColorStop(1,'#48261482');
+      techo.fillStyle=patina;
+      techo.fillRect(-188,-188,376,376);
+      techo.strokeStyle='#865b2e';
+      techo.lineWidth=4;
+      for(let j=0;j<12;j++) {
+        techo.rotate(Math.PI/6);
+        techo.beginPath();
+        techo.ellipse(0,53,12,42,0,0,Math.PI*2);
+        techo.fillStyle='#be9152';
+        techo.fill();
+        techo.stroke();
+      }
+      for(const radio of [25,108,116]) {
+        techo.beginPath();
+        techo.arc(0,0,radio,0,Math.PI*2);
+        if(radio===25) techo.fill();
+        techo.stroke();
+      }
       function artesonado(centro:number,largo:number,y:number) {
         const filas=Math.round(largo/1.6);
-        caja(0,y+.09,centro,ancho*2,.18,largo,caliza);
-        for(const lado of [-1,1]) {
-          caja(lado*(ancho-.22-1.35),y-.125,centro,.065,.065,largo,tinta);
-        }
+        const mapa=textura(caseton.superficie);
+        mapa.wrapS=mapa.wrapT=THREE.RepeatWrapping;
+        mapa.repeat.set(4,filas);
+        const cieloRaso=new THREE.Mesh(new THREE.PlaneGeometry(6.24,largo),
+          new THREE.MeshStandardMaterial({map:mapa,roughness:.72,emissive:'#39291c'}));
+        cieloRaso.rotation.x=Math.PI/2;
+        cieloRaso.position.set(0,y,centro);
+        escena.add(cieloRaso);
         for(const x of [-1.56,0,1.56]) {
           caja(x,y-.05,centro,.15,.12,largo,madera);
           caja(x,y-.116,centro,.04,.015,largo,bronce);
         }
         for(let j=1;j<filas;j++) {
-          caja(0,y-.045,centro+largo*(j/filas-.5),ancho*2,.09,.13,madera);
+          const z=centro+largo*(j/filas-.5);
+          caja(0,y-.045,z,ancho*2,.09,.13,madera);
+          caja(0,y-.097,z,ancho*2,.014,.026,bronce);
         }
       }
 
-      // Un único paisaje continuo por pared, detrás de la carpintería real.
+      // El cielo y las colinas quedan detrás de una segunda capa de arbolado.
       const jardin=lienzo(1536,256);
       const paisaje=jardin.ctx;
       const cielo=paisaje.createLinearGradient(0,0,0,256);
@@ -966,6 +1002,26 @@ const artePortada = {
         }
       }
       const exterior=textura(jardin.superficie);
+      const arboleda=lienzo(2048,320);
+      const jardinero=arboleda.ctx;
+      for(let x=0;x<2048;x+=68+azar()*90) {
+        const cipres=azar()<.35;
+        const alturaArbol=cipres ? 230+azar()*86 : 100+azar()*118;
+        const radio=cipres ? 23 : 55+azar()*40;
+        jardinero.fillStyle='#574f36';
+        jardinero.fillRect(x-4,350-alturaArbol,8,alturaArbol);
+        for(let j=0;j<320;j++) {
+          const t=azar(),dx=(azar()*2-1)*Math.sin(Math.PI*t)*radio;
+          const y=320-alturaArbol*(.18+.82*t);
+          const tonos=dx<0 ? ['#92a963','#728f55','#a4b972'] : ['#486f4e','#365e46','#638351'];
+          jardinero.fillStyle=tonos[Math.floor(azar()*3)];
+          jardinero.beginPath();
+          jardinero.arc(x+dx,y,2+azar()*10,0,Math.PI*2);
+          jardinero.fill();
+        }
+      }
+      const copas=new THREE.MeshBasicMaterial({map:textura(arboleda.superficie),alphaTest:.35});
+
 
       // Capas de luz con bordes difuminados. Las motas se agrupan en una sola nube.
       const velo=lienzo(128,256);
@@ -1019,14 +1075,51 @@ const artePortada = {
         talla.ellipse(0,12,4,12,0,0,Math.PI*2);
         talla.fill();
       }
-      function revestir(lado:number,centro:number,largo:number) {
+      // Coordenadas locales: el eje Z sale de la pared hacia la sala.
+      function revestir(x:number,z:number,giro:number,largo:number,alto:number,ventanas=false) {
+        const pared=new THREE.Group();
+        pared.position.set(x,piso,z);
+        pared.rotation.y=giro;
+        escena.add(pared);
         const mapa=textura(panel.superficie);
         mapa.wrapS=THREE.RepeatWrapping;
         mapa.repeat.x=Math.round(largo/.91);
-        const pared=caja(lado*(ancho-.146),piso+.395,centro,.04,.79,largo,madera);
-        pared.material=new THREE.MeshStandardMaterial({map:mapa});
-        caja(lado*(ancho-.174),piso+.8,centro,.096,.06,largo,madera);
-        caja(lado*(ancho-.18),piso+.837,centro,.1,.014,largo,bronce);
+        const paneles=new THREE.Mesh(new THREE.BoxGeometry(largo,.79,.04),
+          new THREE.MeshStandardMaterial({map:mapa,roughness:.62}));
+        paneles.position.set(0,.395,.021);
+        pared.add(paneles);
+        const remate=ventanas ? alto-.81 : alto-.21;
+        for(const [y,h,d,tono] of [
+          [.094,.188,.115,acento],[.195,.034,.14,bronce],[.8,.06,.074,madera],
+          [.837,.014,.081,bronce],[remate,.038,.057,caliza],[remate-.029,.012,.063,bronce],
+          [alto-.075,.15,.155,caliza],[alto-.15,.035,.21,bronce],
+        ] as const) {
+          const pieza=new THREE.Mesh(new THREE.BoxGeometry(largo,h,d),material(tono));
+          pieza.position.set(0,y,d/2);
+          pared.add(pieza);
+        }
+      }
+
+      // Los perfiles quedan detrás del marco y dejan libre la cartela.
+      function molduras(grupo:THREE.Group,w:number,alto:number,y:number,distancia:number) {
+        const perfiles=new THREE.InstancedMesh(new THREE.BoxGeometry(),material('#ffffff'),12);
+        const pieza=new THREE.Object3D();
+        let n=0;
+        function relieve(x:number,h:number,z:number,ancho:number,altura:number,d:number,tono:string) {
+          pieza.position.set(x,piso+h-y,z-distancia);
+          pieza.scale.set(ancho,altura,d);
+          pieza.updateMatrix();
+          perfiles.setMatrixAt(n,pieza.matrix);
+          perfiles.setColorAt(n++,new THREE.Color(tono));
+        }
+        for(const [margen,grosor,d,tono] of [[0,.047,.021,'#b4a180'],[0,.029,.034,'#f1dfbf'],[.067,.012,.017,'#ac884c']] as const) {
+          const mitad=w/2-margen, abajo=.91+margen, arriba=alto-margen;
+          for(const lado of [-1,1]) {
+            relieve(lado*mitad,(abajo+arriba)/2,d/2, grosor,arriba-abajo-grosor,d,tono);
+          }
+          for(const h of [abajo,arriba]) relieve(0,h,d/2,2*mitad+grosor,grosor,d,tono);
+        }
+        grupo.add(perfiles);
       }
 
       const alfombra=lienzo(512,1024);
@@ -1065,27 +1158,73 @@ const artePortada = {
       for(const y of [216,512,808]) medallon(256,y,y===512?155:118);
       const lana=new THREE.MeshStandardMaterial({map:textura(alfombra.superficie),roughness:1});
 
-      const opalina=new THREE.MeshBasicMaterial({color:'#fff1bc'});
-      const globo=new THREE.SphereGeometry(.075,12,10);
+      const opalina=new THREE.MeshBasicMaterial({color:'#fff4cf',toneMapped:false});
+      const globo=new THREE.SphereGeometry(.062,16,12);
+      const aureola=lienzo(96,96);
+      const brillo=aureola.ctx.createRadialGradient(48,48,0,48,48,48);
+      brillo.addColorStop(0,'#ffecb7ee');
+      brillo.addColorStop(.28,'#ffcf7955');
+      brillo.addColorStop(1,'#ffb04c00');
+      aureola.ctx.fillStyle=brillo;
+      aureola.ctx.fillRect(0,0,96,96);
+      const resplandor=new THREE.SpriteMaterial({map:textura(aureola.superficie),
+        blending:THREE.AdditiveBlending,depthWrite:false,transparent:true});
       function bombilla(x:number,y:number,z:number) {
         const luz=new THREE.Mesh(globo,opalina);
         luz.position.set(x,y,z);
-        luz.scale.y=1.42;
+        luz.scale.y=1.65;
         escena.add(luz);
+        const halo=new THREE.Sprite(resplandor);
+        halo.position.copy(luz.position);
+        halo.scale.setScalar(.52);
+        escena.add(halo);
         cilindro(x,y-.10,z,.092,.04,.062,bronce);
       }
+      const cristalTallado=new THREE.MeshStandardMaterial({color:'#f9edcf',emissive:'#635440',
+        roughness:.14,flatShading:true,transparent:true,opacity:.83});
+      const gota=new THREE.OctahedronGeometry(1);
+      const brazo=new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0,0,0),new THREE.Vector3(.18,-.12,0),
+        new THREE.Vector3(.43,-.14,0),new THREE.Vector3(.53,.04,0)
+      ]),18,.018,8,false);
       function lampara(centro:number,alto:number) {
-        const y=piso+alto-.61;
-        cilindro(0,y+.24,centro,.022,.03,.62,bronce);
+        const y=piso+alto-.63;
+        cilindro(0,y+.49,centro,.23,.12,.08,bronce);
+        cilindro(0,y+.24,centro,.022,.03,.52,bronce);
+        cilindro(0,y+.27,centro,.067,.088,.09,'#cfaa65');
         cilindro(0,y-.06,centro,.14,.05,.22,bronce);
-        for(let k=0;k<6;k++) {
-          const angulo=k*Math.PI/3;
-          const x=.46*Math.cos(angulo), z=.46*Math.sin(angulo);
-          const brazo=new THREE.QuadraticBezierCurve3(new THREE.Vector3(0,y,centro),
-            new THREE.Vector3(x*.85,y-.27,centro+z*.85),new THREE.Vector3(x,y,centro+z));
-          malla(new THREE.TubeGeometry(brazo,10,.018,6,false),bronce,0,0,0);
-          bombilla(x,y+.13,centro+z);
+        cilindro(0,y-.14,centro,.11,.08,.04,'#d7b26a');
+        const luz=new THREE.PointLight('#ffd392',3.4,4.2,2);
+        luz.position.set(0,y+.16,centro);
+        escena.add(luz);
+        const cristales=new THREE.InstancedMesh(gota,cristalTallado,8*13+1);
+        const molde=new THREE.Object3D();
+        let n=0;
+        function colgante(x:number,h:number,z:number,r:number,l:number) {
+          molde.position.set(x,y+h,centro+z);
+          molde.scale.set(r,l,r);
+          molde.updateMatrix();
+          cristales.setMatrixAt(n++,molde.matrix);
         }
+        colgante(0,-.26,0,.066,.12);
+        for(let k=0;k<8;k++) {
+          const angulo=k*Math.PI/4;
+          const x=.53*Math.cos(angulo), z=.53*Math.sin(angulo);
+          malla(brazo,bronce,0,y,centro).rotation.y=-angulo;
+          bombilla(x,y+.16,centro+z);
+          for(let j=1;j<=12;j++) {
+            const t=j/13;
+            colgante(t*x,.31-.29*t-.105*Math.sin(Math.PI*t),t*z,.022,.027);
+          }
+          colgante(x*.81,-.214,z*.81,.036,.089);
+        }
+        escena.add(cristales);
+      }
+
+      function aplique(x:number,y:number,z:number) {
+        caja(x,y,z+.2,.115,.31,.08,bronce);
+        caja(x,y-.05,z+.29,.04,.04,.19,bronce);
+        bombilla(x,y+.08,z+.38);
       }
 
       for (const [i, frente] of inicioSalas.entries()) {
@@ -1110,28 +1249,32 @@ const artePortada = {
           escena.add(tapete);
         }
         for (const lado of [-1,1]) {
-          revestir(lado,centro,largo);
-          caja(lado*(ancho-.18),piso+.094,centro,.12,.188,largo,acento);
-          caja(lado*(ancho-.19),piso+.195,centro,.15,.034,largo,bronce);
-          caja(lado*(ancho-.19),piso+alto-.075,centro,.2,.15,largo,caliza);
-          caja(lado*(ancho-.24),piso+alto-.15,centro,.19,.035,largo,bronce);
+          revestir(lado*(ancho-.125),centro,-lado*Math.PI/2,largo,alto,i>=2);
           if (i <= 1) {
             caja(lado*semiancho,piso+alto/2,centro,.25,alto,largo,papel).material=estuco;
             continue;
           }
           caja(lado*semiancho,piso+antepecho/2,centro,.25,antepecho,largo,papel).material=estuco;
           caja(lado*(semiancho-.18),piso+antepecho,centro,.19,.085,largo,piedra);
-          plano(exterior,largo+.2,.75,lado*(ancho+.05),piso+antepecho+.375,centro,-lado*Math.PI/2);
+          plano(exterior,largo+9,2.4,lado*(ancho+.92),piso+antepecho+.8,centro,-lado*Math.PI/2);
+          const arboles=new THREE.Mesh(new THREE.PlaneGeometry(largo+2,1.05),copas);
+          arboles.rotation.y=-lado*Math.PI/2;
+          arboles.position.set(lado*(ancho+.17),piso+antepecho+.31,centro);
+          escena.add(arboles);
+          caja(lado*(ancho-.105),piso+antepecho+.054,centro,.095,.025,largo,bronce);
           const paso=largo/vanos;
           for (let k=0;k<vanos;k++) {
             const z=frente-(k+.5)*paso;
             const y=piso+antepecho+.3;
             if(lado===1) rayoVentana(z);
-            for (const dz of [-paso/2,0]) caja(lado*semiancho,y,z+dz,.14,.65,.047,tinta);
-            caja(lado*semiancho,y,z,.15,.035,paso,tinta);
-            const luz=new THREE.PointLight('#d5e0e0',3.3,4,2);
-            luz.position.set(lado*(semiancho-.41),y-.24,z);
-            if (lado===1 && k===Math.floor(vanos/2)) escena.add(luz);
+            for (const dz of [-paso/2,0]) caja(lado*semiancho,y,z+dz,.075,.65,.037,madera);
+            caja(lado*semiancho,y,z,.088,.035,paso,madera);
+            caja(lado*(ancho-.045),y,z,.023,.013,paso,bronce);
+            if (lado===1 && k===Math.floor(vanos/2)) {
+              const luz=new THREE.PointLight('#d5e0e0',3.3,4,2);
+              luz.position.set(lado*(semiancho-.41),y-.24,z);
+              escena.add(luz);
+            }
           }
         }
         const alturaMuro=altura;
@@ -1142,17 +1285,19 @@ const artePortada = {
             caja(lado*(ancho+hueco)/2,piso+alturaMuro/2,frente,ancho-hueco,alturaMuro,.32,papel).material=estuco;
           }
           arco(frente);
+          const extremo=ancho-.125, paso=hueco+.16;
           for(const lado of [-1,1]) {
-            const x=lado*1.63;
-            caja(x,piso+2.18,frente+.2,.115,.31,.08,bronce);
-            caja(x,piso+2.13,frente+.29,.04,.04,.19,bronce);
-            bombilla(x,piso+2.26,frente+.38);
+            revestir(lado*(extremo+paso)/2,frente+.16,0,extremo-paso,altura);
           }
+          // Junto a Rutas los apliques deben quedar por encima del cuadro.
+          const altoAplique=salas[i-1].esProyectos ? 2.73 : 2.18;
+          for(const lado of [-1,1]) aplique(lado*1.63,piso+altoAplique,frente);
           placa(salas[i].nombre,1.84,0,piso+2.96,frente+.21);
           placa(salas[i-1].nombre,1.84,0,piso+2.96,frente-.21,Math.PI);
         }
       }
-      caja(0,piso+altura/2,fondo,ancho*2,altura,.30,papel);
+      caja(0,piso+altura/2,fondo,ancho*2,altura,.32,papel).material=estuco;
+      revestir(0,fondo+.16,0,2*ancho-.25,altura);
 
       const polvo=new THREE.BufferGeometry();
       polvo.setAttribute('position',new THREE.Float32BufferAttribute(motas,3));
@@ -1167,6 +1312,9 @@ const artePortada = {
         const direccion = destino.clone().sub(carcasa.position).normalize();
         carcasa.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), direccion);
         cilindro(x,y+.094,z,.026,.026,.17,bronce);
+        const bisel=cilindro(x,y,z,.099,.099,.017,'#c7a364');
+        bisel.quaternion.copy(carcasa.quaternion);
+        bisel.position.addScaledVector(direccion,-.069);
         const aro=cilindro(x,y,z,.105,.116,.052,bronce);
         aro.quaternion.copy(carcasa.quaternion);
         aro.position.addScaledVector(direccion,.098);
@@ -1174,7 +1322,7 @@ const artePortada = {
         lente.quaternion.copy(carcasa.quaternion);
         lente.position.addScaledVector(direccion,.127);
         lente.material=new THREE.MeshBasicMaterial({color:'#fff1c1'});
-        const luz = new THREE.SpotLight('#ffe6bd', intensidad, 10, Math.PI / 7, 0.65, 2);
+        const luz = new THREE.SpotLight('#ffe6bd', intensidad, 10, Math.PI / 6.5, 0.82, 2);
         luz.position.copy(carcasa.position).addScaledVector(direccion, 0.14);
         luz.target.position.copy(destino);
         escena.add(luz, luz.target);
@@ -1244,7 +1392,7 @@ const artePortada = {
         ctx.shadowColor='rgba(48,36,23,.46)';
         ctx.shadowBlur=.055*escala;
         ctx.shadowOffsetY=.032*escala;
-        ctx.fillStyle='#594d3d';
+        ctx.fillStyle='#594d3d55';
         ctx.fillRect(cx-anchoMarco/2,cy-altoMarco/2,anchoMarco,altoMarco);
         const luz=new THREE.Mesh(new THREE.PlaneGeometry(ancho,alto),
           new THREE.MeshBasicMaterial({map:textura(superficie),transparent:true,depthWrite:false,toneMapped:false}));
@@ -1341,6 +1489,9 @@ const artePortada = {
           const x = pared==='fondo'?sitio:-normal.x*(ancho-.22);
           const z = pared==='fondo'?trasera+.23:inicioSalas[i]-sitio;
           const y = piso+(tipo==='EN'?1.57:1.61);
+          if(pared==='fondo' && trasera===fondo) {
+            for(const lado of [-1,1]) aplique(x+lado*(w/2+.92),piso+2.18,fondo);
+          }
           const arte = ilustracion(tipo, tinta);
           const grupo = new THREE.Group();
           grupo.position.set(x,y,z);
@@ -1363,6 +1514,10 @@ const artePortada = {
           {
             const bordeExterior = .075 + (estilo === 'dorado' ? .118 : .086)/2;
             const distanciaPared = pared === 'fondo' ? .07 : .095;
+            const conVentana=i>=2 && pared!=='fondo';
+            const altoPanel=conVentana ? altura-.94 : (i===0?altoEntrada:altura)-.36;
+            const anchoPanel=tipo==='rutas' ? 1.48 : Math.max(1.76,w+.72);
+            molduras(grupo,anchoPanel,altoPanel,y,distanciaPared);
             luzEnPared(grupo,w,h,bordeExterior,distanciaPared);
           }
           liston(0,0,.026,w+.1,h+.1,.045,material(piedra));
