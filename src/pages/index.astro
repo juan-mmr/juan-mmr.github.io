@@ -233,15 +233,22 @@ const artePortada = {
       </div>
     </section>
     <section data-demo-panel="rutas" hidden>
-      <button id="ruta-inicial" type="button">Mostrar ruta inicial</button>
-      <button id="mejorar-ruta" type="button">Mejorar ruta</button>
-      <canvas id="mapa-demo" width="570" height="270" role="img" aria-label="Esquema de la ruta calculada"></canvas>
+      <div class="controles-ruta">
+      <button id="ruta-inicial" type="button" aria-pressed="true">Ruta inicial</button>
+      <button id="mejorar-ruta" type="button" aria-pressed="false">Mejorar ruta</button>
+      <button id="recorrer-ruta" type="button">Recorrer en 3D</button>
+      <output id="coste-ruta"></output>
+      </div>
+      <canvas id="mapa-demo" width="570" height="270" role="img" aria-label="Maqueta de la ruta entre ocho ciudades con salida y regreso a Vigo"></canvas>
+      <label id="control-giro">Girar maqueta <input type="range" id="giro-ruta" min="-40" max="40" value="0" aria-valuetext="0 grados" /></label>
     </section>
     <p id="demo-resultado" aria-live="polite"></p>
   </dialog>
 
   <script>
     import * as THREE from 'three';
+    import { crearMaqueta, visorRuta } from '../ruta3d';
+    import { banco, busto, reflejoMarmol, velador } from '../decoracion';
 
     type Sala = { nombre: string; piezas: [string, string, string][]; esProyectos?: boolean };
     type Obra = { tipo: string; titulo: string; texto: string; sala: number; punto: THREE.Vector3; normal: THREE.Vector3; ancho: number; alto: number; altoCartela: number };
@@ -368,7 +375,7 @@ const artePortada = {
       },
       rutas: {
         titulo: 'Optimización de rutas entre ciudades',
-        intro: 'Compara la ruta de vecino más cercano con una ruta mejorada al invertir tramos, usando un conjunto de ciudades de ejemplo.',
+        intro: 'Sal de Vigo y vuelve tras visitar ocho ciudades. Compara el vecino más cercano con la inversión de tramos.',
       },
     };
     type Demo = keyof typeof demostraciones;
@@ -582,11 +589,44 @@ const artePortada = {
       }
       return ruta;
     }
+    const mapa=document.querySelector<HTMLCanvasElement>('#mapa-demo')!;
+    const giroRuta=document.querySelector<HTMLInputElement>('#giro-ruta')!;
+    const recorrer=document.querySelector<HTMLButtonElement>('#recorrer-ruta')!;
+    let visor3D:ReturnType<typeof visorRuta>|undefined;
+    let actualizarVitrina:((ruta:number[])=>void)|undefined;
+    let admite3D=true;
+    giroRuta.addEventListener('input',()=>{
+      giroRuta.setAttribute('aria-valuetext',giroRuta.value+' grados');
+      visor3D?.girar(giroRuta.valueAsNumber);
+    });
+    recorrer.addEventListener('click',()=>visor3D?.recorrer());
+    dialogoDemo.addEventListener('close',()=>visor3D?.parar());
+
     function dibujarRuta(ruta:number[]) {
-      const mapa=document.querySelector<HTMLCanvasElement>('#mapa-demo')!, ctx=mapa.getContext('2d');
+      const coste=Math.round(longitudRuta(ruta));
+      const ahorro=Math.round(longitudRuta(inicial))-coste;
+      const itinerario=[...ruta,ruta[0]].map(i=>ciudades[i].nombre).join(' → ');
+      salidaDemo.textContent=itinerario;
+      textoDemo('#coste-ruta',coste+' km aprox.'+(ahorro>0?' · Ahorro de '+ahorro+' km':''));
+      document.querySelector('#ruta-inicial')!.setAttribute('aria-pressed',String(ruta===inicial));
+      document.querySelector('#mejorar-ruta')!.setAttribute('aria-pressed',String(ruta!==inicial));
+      actualizarVitrina?.(ruta);
+      if(admite3D) {
+        try {
+          visor3D??=visorRuta(mapa,ciudades,inicial);
+          visor3D.mostrar(ruta,giroRuta.valueAsNumber);
+          return;
+        } catch(error) {
+          console.warn('Se muestra el recorrido en plano',error);
+          admite3D=false;
+          recorrer.hidden=true;
+          document.querySelector<HTMLElement>('#control-giro')!.hidden=true;
+          mapa.width=570;
+          mapa.height=270;
+        }
+      }
+      const ctx=mapa.getContext('2d');
       const pos=({lat,lon}:typeof ciudades[number])=>[56+(lon+9)*39,31+(43.7-lat)*34];
-      const coste = Math.round(longitudRuta(ruta));
-      salidaDemo.textContent = `${[...ruta,ruta[0]].map(i=>ciudades[i].nombre).join(' → ')} · ${coste} km aprox.`;
       if(!ctx) return;
       ctx.fillStyle='#F5F0E6';ctx.fillRect(0,0,mapa.width,mapa.height);
       ctx.strokeStyle='#24604F';ctx.lineWidth=2.6;ctx.beginPath();
@@ -729,8 +769,29 @@ const artePortada = {
         const soporte = caja(x-Math.sin(giro)*.027,y,z-Math.cos(giro)*.027,
           w+.035,alto+.035,.034,tinta);
         soporte.rotation.y = giro;
-        ctx.fillStyle = papel;
-        ctx.fillRect(0, 0, 1024, superficie.height);
+        if(tecnica!==undefined) {
+          const metal=ctx.createLinearGradient(0,0,1024,superficie.height);
+          for(const [t,color] of [[0,'#ae8549'],[.22,'#edd19a'],[.39,'#fff0c1'],[.62,'#d7b579'],[.84,'#f3d9a1'],[1,'#b78746']] as const) {
+            metal.addColorStop(t,color);
+          }
+          ctx.fillStyle=metal;
+          ctx.fillRect(0,0,1024,superficie.height);
+          for(let fila=0;fila<superficie.height;fila+=2) {
+            ctx.fillStyle=fila%6 ? '#fffbea20' : '#6c462115';
+            ctx.fillRect(0,fila,1024,1);
+          }
+          for(const x of [36,988]) {
+            ctx.fillStyle='#775127';
+            ctx.beginPath();
+            ctx.arc(x,superficie.height/2,9,0,Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle='#ffecb3';
+            ctx.fillRect(x-6,superficie.height/2-3,12,3);
+          }
+        } else {
+          ctx.fillStyle=papel;
+          ctx.fillRect(0,0,1024,superficie.height);
+        }
         ctx.fillStyle = tinta;
         ctx.strokeStyle = acento;
         ctx.lineWidth = 3;
@@ -827,7 +888,17 @@ const artePortada = {
           ctx.lineWidth=margen===30 ? 9 : 2;
           ctx.strokeRect(margen,margen,superficie.width-2*margen,superficie.height-2*margen);
         }
-        return new THREE.MeshStandardMaterial({map:textura(superficie),roughness:.46});
+        // Oclusión junto al encuentro entre el mármol y los zócalos.
+        for(const lado of [-1,1]) {
+          const borde=lado<0 ? 0 : superficie.width;
+          const sombra=ctx.createLinearGradient(borde,0,borde-lado*.56*escala,0);
+          sombra.addColorStop(0,'#24190da8');
+          sombra.addColorStop(.45,'#24190d29');
+          sombra.addColorStop(1,'#24190d00');
+          ctx.fillStyle=sombra;
+          ctx.fillRect(0,0,superficie.width,superficie.height);
+        }
+        return new THREE.MeshStandardMaterial({map:textura(superficie),roughness:.38});
       }
 
       // Estuco y sombra de contacto integrados en la textura de cada pared.
@@ -1295,15 +1366,17 @@ const artePortada = {
           for(const lado of [-1,1]) {
             revestir(lado*(extremo+paso)/2,frente+.16,0,extremo-paso,altura);
           }
-          // Junto a Rutas los apliques deben quedar por encima del cuadro.
-          const altoAplique=salas[i-1].esProyectos ? 2.73 : 2.18;
-          for(const lado of [-1,1]) aplique(lado*1.63,piso+altoAplique,frente);
+          for(const lado of [-1,1]) aplique(lado*1.63,piso+2.18,frente);
           placa(salas[i].nombre,1.84,0,piso+2.96,frente+.21);
           placa(salas[i-1].nombre,1.84,0,piso+2.96,frente-.21,Math.PI);
         }
       }
       caja(0,piso+altura/2,fondo,ancho*2,altura,.32,papel).material=estuco;
       revestir(0,fondo+.16,0,2*ancho-.25,altura);
+
+      const reflejo=reflejoMarmol(ancho*2-.25,inicioSalas[0]-fondo);
+      reflejo.position.set(0,piso+.0105,(inicioSalas[0]+fondo)/2);
+      escena.add(reflejo);
 
       const polvo=new THREE.BufferGeometry();
       polvo.setAttribute('position',new THREE.Float32BufferAttribute(motas,3));
@@ -1343,9 +1416,9 @@ const artePortada = {
         PADOVA: {pared:'derecha',sitio:3.64,ancho:2.45,alto:1.49,marco:'dorado'},
         paquete: {pared:'derecha',sitio:2.55,ancho:2.11,alto:1.127,marco:'nogal'},
         red: {pared:'derecha',sitio:2.53,ancho:1.60,alto:1.00,marco:'negro'},
-        badminton: {pared:'izquierda',sitio:6.15,ancho:1.28,alto:1.46,marco:'nogal'},
+        badminton: {pared:'izquierda',sitio:2.55,ancho:1.28,alto:1.46,marco:'nogal'},
         grafo: {pared:'derecha',sitio:5.95,ancho:1.38,alto:1.16,marco:'dorado'},
-        rutas: {pared:'fondo',sitio:-2.236,ancho:1.15,alto:1.42,marco:'dorado'},
+        rutas: {pared:'izquierda',sitio:5.75,ancho:1.15,alto:1.42,marco:'dorado'},
         IT: {pared:'derecha',sitio:3.24,ancho:1.75,alto:1.06,marco:'dorado'},
         restauracion: {pared:'izquierda',sitio:1.87,ancho:1.05,alto:1.49,marco:'nogal'},
         ES: {pared:'izquierda',sitio:1.80,ancho:2.15,alto:.90,marco:'dorado'},
@@ -1480,6 +1553,44 @@ const artePortada = {
         }
         grupo.add(flores);
       }
+      // Filete de perlas talladas. Cada marco se dibuja en una sola tanda.
+      function tallaMarco(grupo:THREE.Group,w:number,h:number,acabado:THREE.Material) {
+        const columnas=Math.round((w+.15)/.049),filas=Math.round((h+.15)/.049);
+        const perlas=new THREE.InstancedMesh(petalo,acabado,2*(columnas+filas-6));
+        const molde=new THREE.Object3D();
+        let n=0;
+        for(const lado of [-1,1]) {
+          for(const horizontal of [true,false]) {
+            const cantidad=horizontal ? columnas : filas;
+            molde.scale.set(horizontal ? .017 : .008,horizontal ? .008 : .017,.009);
+            for(let j=2;j<cantidad-1;j++) {
+              const t=j/cantidad-.5;
+              molde.position.set((w+.15)*(horizontal?t:lado/2),(h+.15)*(horizontal?lado/2:t),.082);
+              molde.updateMatrix();
+              perlas.setMatrixAt(n++,molde.matrix);
+            }
+          }
+        }
+        grupo.add(perlas);
+      }
+      // La trama se atenúa a distancia mediante los mipmaps de la textura.
+      const trama=lienzo(128,128);
+      for(let y=0;y<128;y+=4) for(let x=0;x<128;x+=4) {
+        const horizontal=(x+y)%8===0;
+        trama.ctx.fillStyle='#fffae5';
+        trama.ctx.fillRect(x,y,horizontal?4:1,horizontal?1:4);
+        trama.ctx.fillStyle='#241c10';
+        trama.ctx.fillRect(x+1,y+1,horizontal?3:1,horizontal?1:3);
+      }
+      function lienzoObra(grupo:THREE.Group,w:number,h:number) {
+        const mapa=textura(trama.superficie);
+        mapa.wrapS=mapa.wrapT=THREE.RepeatWrapping;
+        mapa.repeat.set(5*w,5*h);
+        const tela=new THREE.Mesh(new THREE.PlaneGeometry(w,h),
+          new THREE.MeshBasicMaterial({map:mapa,transparent:true,opacity:.085,depthWrite:false}));
+        tela.position.z=.055;
+        grupo.add(tela);
+      }
       const tecnicas: Record<string,string> = {
         red:'Cisco Packet Tracer',
         badminton:'C# · WinForms · MySQL',
@@ -1520,8 +1631,7 @@ const artePortada = {
           const espesorMarco=estilo==='dorado' ? .118 : .086;
           const bordeExterior=.075+espesorMarco/2;
           const distanciaPared=pared==='fondo' ? .07 : .095;
-          // Entre el arco y el zócalo lateral, Rutas dispone de 1,61 m.
-          const margenPanel=tipo==='rutas' ? .085 : .105;
+          const margenPanel=.105;
           const anchoPanel=w+2*(bordeExterior+margenPanel);
           const altoPanel=h+2*(bordeExterior+margenPanel);
           molduras(grupo,anchoPanel,altoPanel,distanciaPared);
@@ -1531,7 +1641,11 @@ const artePortada = {
           marco(.097,.024,.079,filete);
           marco(.027,.023,.078,interior);
           if (estilo === 'dorado') marco(.061,.014,.091,laton);
-          if(estilo!=='negro') rosetas(grupo,w,h);
+          if(estilo!=='negro') {
+            rosetas(grupo,w,h);
+            tallaMarco(grupo,w,h,estilo==='dorado' ? fileteLaton : filete);
+          }
+          lienzoObra(grupo,w,h);
           const cuadro = plano(textura(arte), w, h, x+normal.x*.054, y, z+normal.z*.054, giro);
           lienzos.set(tipo,cuadro);
           const anchoPlaca = Math.max(1.14,Math.min(1.46,w+.1));
@@ -1558,22 +1672,17 @@ const artePortada = {
         }
       }
 
-      // Mobiliario bajo junto a los rincones de acceso, lejos de los muros expositivos.
-      const terciopelo = new THREE.MeshStandardMaterial({color:'#195342',roughness:.94});
-      function asiento(x:number,z:number) {
-        caja(x,piso+.33,z,.57,.13,1.38,madera).material=nogal;
-        caja(x,piso+.39,z,.6,.025,1.41,bronce);
-        caja(x,piso+.462,z,.59,.13,1.4,acento).material=terciopelo;
-        for(const lado of [-1,1]) {
-          for(const extremo of [-1,1]) {
-            const px=x+lado*.22, pz=z+extremo*.58;
-            cilindro(px,piso+.16,pz,.055,.033,.29,madera);
-            cilindro(px,piso+.045,pz,.04,.045,.066,bronce);
-          }
-          for(let j=-2;j<=2;j++) {
-            cilindro(x+.12*lado,piso+.528,z+j*.25,.014,.014,.009,bronce);
-          }
-        }
+      const bancoSala=banco(nogal,fileteLaton);
+      const mesaSala=velador(nogal,fileteLaton);
+      const piedraClara=new THREE.MeshStandardMaterial({color:'#fff5e3',roughness:.47,map:textura(suelo.superficie),
+        emissive:'#3b342d'});
+      const escultura=busto(piedraClara,fileteLaton);
+      function colocar(modelo:THREE.Group,x:number,z:number,giro:number,w:number,h:number) {
+        const copia=modelo.clone();
+        copia.position.set(x,piso,z);
+        copia.rotation.y=giro;
+        escena.add(copia);
+        sombraContacto(x,z,w,h);
       }
 
       const ceramica=new THREE.MeshStandardMaterial({color:'#295d50',roughness:.25});
@@ -1588,11 +1697,15 @@ const artePortada = {
       sombraMaceta.ctx.fillRect(0,0,128,128);
       const contactoSuelo=new THREE.MeshBasicMaterial({map:textura(sombraMaceta.superficie),transparent:true,depthWrite:false});
 
-      function planta(x:number,z:number) {
-        const sombra=new THREE.Mesh(new THREE.PlaneGeometry(.82,.82),contactoSuelo);
+      function sombraContacto(x:number,z:number,w:number,h:number) {
+        const sombra=new THREE.Mesh(new THREE.PlaneGeometry(w,h),contactoSuelo);
         sombra.rotation.x=-Math.PI/2;
         sombra.position.set(x,piso+.012,z);
         escena.add(sombra);
+      }
+
+      function planta(x:number,z:number) {
+        sombraContacto(x,z,.82,.82);
         cilindro(x,piso+.225,z,.23,.145,.43,acento).material=ceramica;
         cilindro(x,piso+.044,z,.16,.17,.052,bronce).material=fileteLaton;
         cilindro(x,piso+.39,z,.226,.223,.012,bronce).material=fileteLaton;
@@ -1646,6 +1759,7 @@ const artePortada = {
       function estanteria(lado:number,distancia:number) {
         const z=inicioSalas[1]-distancia;
         const x=lado*2.88;
+        sombraContacto(lado*2.63,z,.96,2.38);
         caja(lado*3.04,piso+1.32,z,.06,2.64,1.56,'#281911');
         caja(x,piso+.145,z,.48,.27,1.55,madera).material=nogal;
         const piezas:{matriz:THREE.Matrix4,color:THREE.Color}[]=[];
@@ -1692,52 +1806,41 @@ const artePortada = {
       estanteria(-1,5.94);
       estanteria(1,1.31);
       estanteria(1,5.94);
-      asiento(2.56,inicioSalas[0]-2.03);
+      colocar(bancoSala,2.56,inicioSalas[0]-2.03,0,1.2,2.35);
+      colocar(mesaSala,2.56,inicioSalas[0]-3.27,0,.98,.98);
       planta(2.67,inicioSalas[0]-4.22);
       planta(-2.34,inicioSalas[1]-5.1);
-      planta(-2.61,inicioSalas[2]-3.82);
-      asiento(-2.53,inicioSalas[3]-3.77);
+      planta(2.61,inicioSalas[2]-4.25);
+      colocar(escultura,2.38,inicioSalas[2]-8.46,-.85,1.22,1.22);
+      colocar(bancoSala,2.52,inicioSalas[2]-7.36,0,1.2,2.35);
+      colocar(bancoSala,-2.53,inicioSalas[3]-3.77,0,1.2,2.35);
       planta(2.66,inicioSalas[3]-1.12);
-      asiento(2.52,inicioSalas[4]-4.49);
+      colocar(bancoSala,2.52,inicioSalas[4]-4.49,0,1.2,2.35);
+      colocar(mesaSala,2.52,inicioSalas[4]-5.73,0,.98,.98);
+      colocar(escultura,-1.99,fondo+.72,.64,1.22,1.22);
 
-      // Vitrina entre Redes y Grafos, con el camino inicial de la demo.
-      const expositorX=2.43, expositorZ=inicioSalas[2]-4.24;
-      caja(expositorX,piso+.405,expositorZ,.86,.81,.72,tinta);
+      // Maqueta de la ruta a la derecha del lienzo, en la misma pared izquierda.
+      const expositorX=-2.48, expositorZ=inicioSalas[2]-exposicion.rutas.sitio-1.6;
+      sombraContacto(expositorX,expositorZ,1.66,1.46);
+      caja(expositorX,piso+.405,expositorZ,.86,.81,.72,madera).material=nogal;
+      for(const alto of [.06,.78]) {
+        caja(expositorX,piso+alto,expositorZ,.88,.023,.74,bronce).material=fileteLaton;
+      }
       caja(expositorX,piso+.83,expositorZ,.94,.04,.80,piedra);
       const cristal=caja(expositorX,piso+1.12,expositorZ,.92,.54,.78,'#d7e6e5');
       cristal.material=new THREE.MeshStandardMaterial({color:'#d7e6e5',transparent:true,opacity:.11,
         roughness:.25,depthWrite:false});
-      const maqueta = new THREE.Group();
-      maqueta.position.set(expositorX,piso+1.08,expositorZ);
-      maqueta.rotation.y = -Math.PI/4;
-      escena.add(maqueta);
-      const camino = recorrerGrafo('bfs',origenGrafo.value,destinoGrafo.value).camino;
-      const nodos = new Map<string,THREE.Vector3>();
-      const esfera = new THREE.SphereGeometry(.055,16,12);
-      const varilla = new THREE.CylinderGeometry(1,1,1,10);
-      const vertical = new THREE.Vector3(0,1,0);
-      function unir(a:THREE.Vector3,b:THREE.Vector3,radio:number,acabado:THREE.Material) {
-        const direccion = b.clone().sub(a);
-        const barra = new THREE.Mesh(varilla,acabado);
-        barra.position.lerpVectors(a,b,.5);
-        barra.scale.set(radio,direccion.length(),radio);
-        barra.quaternion.setFromUnitVectors(vertical,direccion.normalize());
-        maqueta.add(barra);
-      }
-      for (const [nombre,[x,y]] of Object.entries(posicionesGrafo)) {
-        const nodo = new THREE.Mesh(esfera,camino.includes(nombre)?fileteLaton:laton);
-        nodo.position.set((x-182)*.003,(123-y)*.0025,(y-123)*.0018);
-        nodos.set(nombre,nodo.position);
-        maqueta.add(nodo);
-        unir(new THREE.Vector3(nodo.position.x,-.23,nodo.position.z),nodo.position,.006,lacado);
-      }
-      for (const [a,vecinos] of grafoDemo) {
-        for (const b of vecinos) {
-          if (a>=b) continue;
-          const destacado = camino.some((nombre,i)=>nombre===a && camino[i+1]===b || nombre===b && camino[i+1]===a);
-          unir(nodos.get(a)!,nodos.get(b)!,destacado ? .019 : .012,destacado ? fileteLaton : lacado);
-        }
-      }
+      const vitrina=crearMaqueta(ciudades,inicial,1.95);
+      vitrina.modelo.position.set(expositorX,piso+.85,expositorZ);
+      vitrina.modelo.rotation.y=Math.PI/2;
+      const bordes=new THREE.LineSegments(new THREE.EdgesGeometry(cristal.geometry),
+        new THREE.LineBasicMaterial({color:'#e4d8bd',transparent:true,opacity:.46}));
+      cristal.add(bordes);
+      escena.add(vitrina.modelo);
+      actualizarVitrina=ruta=>{
+        vitrina.conectar(ruta);
+        repintarGuia=true;
+      };
 
       const vector = (x:number,y:number,z:number) => new THREE.Vector3(x,y,z);
       const alturaVista = piso + 1.65;
@@ -1807,13 +1910,13 @@ const artePortada = {
       ampliar.addEventListener('click',abrirObra);
       canvas.addEventListener('click',evento=>{
         const tipo=etapas[pasoActual].tipo;
-        if(!tipo || viaje) return;
-        const cuadro=lienzos.get(tipo);
-        if(!cuadro) return;
+        if(viaje) return;
+        const cuadro=tipo ? lienzos.get(tipo) : undefined;
         const puntero=new THREE.Vector2(2*evento.offsetX/canvas.clientWidth-1,1-2*evento.offsetY/canvas.clientHeight);
         const rayo=new THREE.Raycaster();
         rayo.setFromCamera(puntero,camara);
-        if(rayo.intersectObject(cuadro).length) abrirObra();
+        if(salas[etapas[pasoActual].sala].esProyectos && rayo.intersectObject(cristal).length) abrirDemo('rutas');
+        else if(cuadro && rayo.intersectObject(cuadro).length) abrirObra();
       });
 
       function mostrarEtapa(indice:number) {
@@ -1828,6 +1931,7 @@ const artePortada = {
         recursosErmes.hidden = etapa.tipo !== 'paquete';
         demoParada.hidden = !etapa.tipo || !Object.hasOwn(demostraciones,etapa.tipo);
         demoParada.dataset.demo = etapa.tipo ?? '';
+        demoParada.textContent=etapa.tipo==='rutas' ? 'Explorar ruta en 3D ↗' : 'Probar demostración ↗';
         campoTexto.textContent = etapa.texto;
         campoTexto.hidden = !etapa.texto;
         cartela.scrollTop = 0;
@@ -2635,7 +2739,28 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .comparacion-grafo h3 { margin:.25rem 0; font-size:1.06rem; }
   .comparacion-grafo p { font-size:.85rem; margin:.35rem 0; }
   .comparacion-grafo canvas { display:block; width:100%; height:auto; }
-  #mapa-demo { width:100%; height:auto; border:1px solid var(--linea-clara); margin-top:.5rem; }
+  #demo-proyecto[data-proyecto="rutas"] { width:min(94vw,52rem); padding:clamp(.85rem,2vw,1.5rem); }
+  #demo-proyecto[data-proyecto="rutas"] h2 { font-size:clamp(1.42rem,3vw,2rem); }
+  #demo-proyecto[data-proyecto="rutas"] p { margin:.48rem 0; }
+  .controles-ruta { display:flex; flex-wrap:wrap; gap:.45rem; align-items:center; }
+  #demo-proyecto .controles-ruta button { margin:0; padding:.6rem; }
+  #demo-proyecto .controles-ruta [aria-pressed="false"] { background:transparent; color:var(--acento); }
+  #coste-ruta { font-weight:700; color:var(--acento); font-variant-numeric:tabular-nums; }
+  #control-giro:not([hidden]) { display:flex; align-items:center; gap:1rem; }
+  #giro-ruta { flex:1; min-width:0; accent-color:var(--acento); }
+  #mapa-demo { width:100%; height:auto; display:block; border:1px solid var(--linea-clara); }
+  @media(min-width:720px) {
+    [data-demo-panel="rutas"]:not([hidden]) {
+      display:grid; grid-template-columns:10rem minmax(0,1fr); align-items:start; gap:.4rem 1rem; margin-top:.8rem;
+    }
+    .controles-ruta { flex-direction:column; align-items:stretch; gap:.65rem; }
+    #coste-ruta { font-size:1.13rem; }
+    #control-giro { grid-column:2; }
+  }
+  @media(max-width:719px) {
+    #demo-proyecto .controles-ruta button { padding:.48rem; font-size:.87rem; }
+    #coste-ruta { width:100%; margin-bottom:.55rem; }
+  }
   #demo-resultado { font-weight:650; }
   @media(max-width:550px) { .comparacion-grafo { grid-template-columns:1fr; } }
   @media(max-width:700px) {
