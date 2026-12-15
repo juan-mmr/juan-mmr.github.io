@@ -1416,58 +1416,115 @@ const artePortada = {
       }
 
       const ceramica=new THREE.MeshStandardMaterial({color:'#295d50',roughness:.25});
+      // Hojas arqueadas con nervio central y bordes ondulados.
+      const follaje=new THREE.MeshStandardMaterial({side:THREE.DoubleSide,vertexColors:true,roughness:.58});
+      const sombraMaceta=lienzo(128,128);
+      const degradado=sombraMaceta.ctx.createRadialGradient(64,64,15,64,64,64);
+      degradado.addColorStop(0,'#291c13b0');
+      degradado.addColorStop(.5,'#291c1336');
+      degradado.addColorStop(1,'#291c1300');
+      sombraMaceta.ctx.fillStyle=degradado;
+      sombraMaceta.ctx.fillRect(0,0,128,128);
+      const contactoSuelo=new THREE.MeshBasicMaterial({map:textura(sombraMaceta.superficie),transparent:true,depthWrite:false});
+
       function planta(x:number,z:number) {
+        const sombra=new THREE.Mesh(new THREE.PlaneGeometry(.82,.82),contactoSuelo);
+        sombra.rotation.x=-Math.PI/2;
+        sombra.position.set(x,piso+.012,z);
+        escena.add(sombra);
         cilindro(x,piso+.225,z,.23,.145,.43,acento).material=ceramica;
+        cilindro(x,piso+.044,z,.16,.17,.052,bronce).material=fileteLaton;
+        cilindro(x,piso+.39,z,.226,.223,.012,bronce).material=fileteLaton;
         cilindro(x,piso+.422,z,.252,.252,.04,bronce);
         cilindro(x,piso+.445,z,.213,.213,.018,'#423227');
-        const hojas=new THREE.InstancedMesh(petalo,material('#ffffff'),24);
-        const molde=new THREE.Object3D();
-        for(let i=0;i<24;i++) {
-          const angulo=i*2.4, inclinacion=.17+.95*i/24;
-          const longitud=.27+.19*azar();
-          molde.rotation.set(0,angulo,inclinacion,'YXZ');
-          molde.position.set(x,piso+.44,z);
-          molde.translateY(longitud);
-          molde.scale.set(.061,longitud,.017);
-          molde.updateMatrix();
-          hojas.setMatrixAt(i,molde.matrix);
-          hojas.setColorAt(i,new THREE.Color(['#366344','#638356','#91a266'][i%3]));
+
+        const puntos:number[]=[],colores:number[]=[],indices:number[]=[];
+        const seccion=[-1,-.52,-.035,0,.035,.52,1];
+        const fase=azar()*Math.PI*2;
+        for(let i=0;i<26;i++) {
+          const apertura=i/25,angulo=fase+i*2.4;
+          const alto=(.84+.24*azar())*(1-.57*apertura);
+          const radio=.09+.39*apertura+.055*azar();
+          const ancho=.054+.041*azar(),giro=azar()-.5;
+          const tono=new THREE.Color(['#487748','#316247','#608942','#386643'][i%4]);
+          const inicio=puntos.length/3;
+          for(let j=0;j<=16;j++) {
+            const t=j/16,curva=angulo+giro*t;
+            const r=radio*(.2+.8*t*t);
+            const y=alto*t-.32*apertura*t**4;
+            const anchura=.003+ancho*Math.sin(Math.PI*t**1.55)**.8;
+            for(const u of seccion) {
+              const lateral=u*anchura;
+              const pliegue=Math.abs(lateral)*(.35+.14*Math.sin(16*t+i));
+              puntos.push(r*Math.cos(curva)-lateral*Math.sin(curva),y+pliegue,
+                r*Math.sin(curva)+lateral*Math.cos(curva));
+              const tinte=tono.clone().multiplyScalar((.45+.7*t)*(u===0 ? 2.3 : u<0 ? .85 : 1));
+              colores.push(tinte.r,tinte.g,tinte.b);
+            }
+            if(j===0) continue;
+            for(let k=0;k<seccion.length-1;k++) {
+              const a=inicio+(j-1)*seccion.length+k,b=a+seccion.length;
+              indices.push(a,b,a+1,b,b+1,a+1);
+            }
+          }
         }
+        const forma=new THREE.BufferGeometry();
+        forma.setAttribute('position',new THREE.Float32BufferAttribute(puntos,3));
+        forma.setAttribute('color',new THREE.Float32BufferAttribute(colores,3));
+        forma.setIndex(indices);
+        forma.computeVertexNormals();
+        const hojas=new THREE.Mesh(forma,follaje);
+        hojas.position.set(x,piso+.452,z);
         escena.add(hojas);
       }
 
-      // Biblioteca de Padua. Los volúmenes comparten una textura y las baldas tienen relieve.
-      const libros=lienzo(768,1024);
-      const lomos=libros.ctx;
-      const pieles=['#602e25','#263d36','#92613d','#4d2633','#29404b','#82522c'];
-      lomos.fillStyle='#241411';
-      lomos.fillRect(0,0,768,1024);
-      for(let fila=1;fila<=5;fila++) {
-        const base=Math.round(fila*1024/5);
-        for(let x=0;x<768;) {
-          const w=16+Math.floor(azar()*28),h=125+azar()*65;
-          lomos.fillStyle=pieles[Math.floor(azar()*pieles.length)];
-          lomos.fillRect(x,base-h,w-1,h);
-          lomos.fillStyle='#d5ac6b';
-          for(const y of [base-h+8,base-h+15,base-22,base-16]) lomos.fillRect(x+2,y,w-5,3);
-          lomos.fillRect(x+w*.33,base-h*.62,w*.33,10);
-          lomos.fillStyle='#fff9d526';
-          lomos.fillRect(x+3,base-h,3,h);
-          x+=w;
-        }
-      }
-      const encuadernacion=new THREE.MeshBasicMaterial({map:textura(libros.superficie)});
+      // Una sola tanda de dibujo por biblioteca para los tomos y sus adornos.
+      const pieles=['#70362b','#263d36','#92613d','#562b39','#29404b','#865633'];
+      const bloqueLibro=new THREE.BoxGeometry();
+      const cuero=material('#ffffff');
       function estanteria(lado:number,distancia:number) {
         const z=inicioSalas[1]-distancia;
         const x=lado*2.88;
-        caja(x,piso+1.32,z,.38,2.64,1.56,madera).material=nogal;
-        const tomos=new THREE.Mesh(new THREE.PlaneGeometry(1.43,2.28),encuadernacion);
-        tomos.rotation.y=-lado*Math.PI/2;
-        tomos.position.set(lado*2.682,piso+1.42,z);
+        caja(lado*3.04,piso+1.32,z,.06,2.64,1.56,'#281911');
+        caja(x,piso+.145,z,.48,.27,1.55,madera).material=nogal;
+        const piezas:{matriz:THREE.Matrix4,color:THREE.Color}[]=[];
+        const molde=new THREE.Object3D();
+        function pieza(frente:number,y:number,centro:number,profundidad:number,alto:number,ancho:number,tono:string) {
+          molde.position.set(lado*(frente+profundidad/2),piso+y,z+centro);
+          molde.scale.set(profundidad,alto,ancho);
+          molde.updateMatrix();
+          piezas.push({matriz:molde.matrix.clone(),color:new THREE.Color(tono)});
+        }
+        for(let fila=0;fila<5;fila++) {
+          const base=.304+fila*.456;
+          for(let borde=-.708;borde<.66;) {
+            const w=Math.min(.708-borde,.044+azar()*.057);
+            const centro=borde+w/2,h=.255+.142*azar(),frente=2.66+.066*azar();
+            const piel=pieles[Math.floor(azar()*pieles.length)];
+            pieza(frente,base+h/2,centro,.27,h,w-.003,piel);
+            for(const altura of [.035,h-.037,h-.052]) {
+              pieza(frente-.003,base+altura,centro,.004,.005,w-.006,'#c59e60');
+            }
+            pieza(frente-.002,base+h*.62,centro,.003,.055,w*.85,'#372421');
+            for(const altura of [-.008,.006]) {
+              pieza(frente-.004,base+h*.62+altura,centro,.003,.004,w*.56,'#e1be7a');
+            }
+            borde+=w;
+          }
+        }
+        const tomos=new THREE.InstancedMesh(bloqueLibro,cuero,piezas.length);
+        piezas.forEach(({matriz,color},i)=>{
+          tomos.setMatrixAt(i,matriz);
+          tomos.setColorAt(i,color);
+        });
         escena.add(tomos);
-        for(let j=0;j<=5;j++) caja(x,piso+.28+j*.456,z,.48,.048,1.52,madera);
-        for(const ladoBorde of [-1,1]) caja(x,piso+1.35,z+ladoBorde*.76,.49,2.56,.09,madera);
-        caja(x,piso+2.64,z,.54,.11,1.67,madera);
+        for(let j=0;j<=5;j++) caja(x,piso+.28+j*.456,z,.48,.048,1.52,madera).material=nogal;
+        for(const ladoBorde of [-1,1]) {
+          const borde=z+ladoBorde*.76;
+          caja(x,piso+1.35,borde,.49,2.56,.09,madera).material=nogal;
+          caja(lado*2.63,piso+1.42,borde,.012,2.22,.013,bronce).material=fileteLaton;
+        }
+        caja(x,piso+2.64,z,.54,.11,1.67,madera).material=nogal;
         caja(x,piso+2.59,z,.55,.027,1.68,bronce);
       }
       estanteria(-1,4.36);
