@@ -40,7 +40,7 @@ export function reflejoMarmol(ancho:number,largo:number) {
 }
 
 // Las piezas fijas de cada mueble se agrupan por acabado.
-function taller() {
+export function taller() {
   const lotes=new Map<THREE.Material,THREE.BufferGeometry[]>();
   function pieza(forma:THREE.BufferGeometry,acabado:THREE.Material,x:number,y:number,z:number,giro=0) {
     const geometria=forma.index ? forma.toNonIndexed() : forma;

@@ -248,6 +248,7 @@ const artePortada = {
   <script>
     import * as THREE from 'three';
     import { crearMaqueta, visorRuta } from '../ruta3d';
+    import { armilar, columna, escritorio, estandarte, lamina, premio } from '../salas';
     import { banco, busto, reflejoMarmol, velador } from '../decoracion';
 
     type Sala = { nombre: string; piezas: [string, string, string][]; esProyectos?: boolean };
@@ -954,7 +955,15 @@ const artePortada = {
       tapiz.ctx.scale(.64,.64);
       tapiz.ctx.fillRect(0,0,1600,800);
       yeso.ctx.drawImage(tapiz.superficie,0,0,512,512);
-      const estuco=new THREE.MeshStandardMaterial({map:textura(yeso.superficie),roughness:.95});
+      const ambientes=[
+        {pared:'#88aca0',base:'#133e35',alfombra:'#772b32',borde:'#193d39'},
+        {pared:'#efd1a0',base:'#4b3023',alfombra:'#204438',borde:'#7b3826'},
+        {pared:'#b3d5ee',base:'#183c4d',alfombra:null,borde:'#193d39'},
+        {pared:'#b77a72',base:'#37221e',alfombra:'#552630',borde:'#42291d'},
+        {pared:'#ffe5bf',base:'#24515b',alfombra:'#204e60',borde:'#852f26'},
+      ];
+      const damasco=textura(yeso.superficie);
+      const paredes=ambientes.map(({pared})=>new THREE.MeshStandardMaterial({map:damasco,color:pared,roughness:.95}));
       const bronce='#927447', madera='#614735', caliza='#d9cdb6';
 
       function arco(z:number) {
@@ -1147,7 +1156,7 @@ const artePortada = {
         talla.fill();
       }
       // Coordenadas locales: el eje Z sale de la pared hacia la sala.
-      function revestir(x:number,z:number,giro:number,largo:number,alto:number,ventanas=false) {
+      function revestir(x:number,z:number,giro:number,largo:number,alto:number,sala:number,ventanas=false) {
         const pared=new THREE.Group();
         pared.position.set(x,piso,z);
         pared.rotation.y=giro;
@@ -1156,12 +1165,12 @@ const artePortada = {
         mapa.wrapS=THREE.RepeatWrapping;
         mapa.repeat.x=Math.round(largo/.91);
         const paneles=new THREE.Mesh(new THREE.BoxGeometry(largo,.79,.04),
-          new THREE.MeshStandardMaterial({map:mapa,roughness:.62}));
+          new THREE.MeshStandardMaterial({map:mapa,color:sala===3?'#ae9285':'#ffffff',roughness:.62}));
         paneles.position.set(0,.395,.021);
         pared.add(paneles);
         const remate=ventanas ? alto-.81 : alto-.21;
         for(const [y,h,d,tono] of [
-          [.094,.188,.115,acento],[.195,.034,.14,bronce],[.8,.06,.074,madera],
+          [.094,.188,.115,ambientes[sala].base],[.195,.034,.14,bronce],[.8,.06,.074,madera],
           [.837,.014,.081,bronce],[remate,.038,.057,caliza],[remate-.029,.012,.063,bronce],
           [alto-.075,.15,.155,caliza],[alto-.15,.035,.21,bronce],
         ] as const) {
@@ -1199,41 +1208,43 @@ const artePortada = {
         grupo.add(perfiles);
       }
 
-      const alfombra=lienzo(512,1024);
-      const tejido=alfombra.ctx;
-      tejido.fillStyle='#762d32';
-      tejido.fillRect(0,0,512,1024);
-      for(const margen of [9,20,48,59,71]) {
-        tejido.strokeStyle=margen===48 ? '#193d39' : '#d4ac69';
-        tejido.lineWidth=margen===48 ? 40 : 4;
-        tejido.strokeRect(margen,margen,512-2*margen,1024-2*margen);
-      }
-      function medallon(x:number,y:number,tamano:number) {
-        tejido.save();
-        tejido.translate(x,y);
-        tejido.scale(tamano,tamano);
-        for(const color of ['#dcb675','#303c36','#ad7047','#7f2827']) {
-          tejido.beginPath();
-          for(let k=0;k<32;k++) {
-            const radio=k%2 ? .72 : 1;
-            tejido.lineTo(Math.cos(k*Math.PI/16)*radio,Math.sin(k*Math.PI/16)*radio);
-          }
-          tejido.closePath();
-          tejido.fillStyle=color;
-          tejido.fill();
-          tejido.scale(.72,.72);
+      function tejer(colorFondo:string,colorBorde:string) {
+        const alfombra=lienzo(512,1024);
+        const tejido=alfombra.ctx;
+        tejido.fillStyle=colorFondo;
+        tejido.fillRect(0,0,512,1024);
+        for(const margen of [9,20,48,59,71]) {
+          tejido.strokeStyle=margen===48 ? colorBorde : '#d4ac69';
+          tejido.lineWidth=margen===48 ? 40 : 4;
+          tejido.strokeRect(margen,margen,512-2*margen,1024-2*margen);
         }
-        tejido.restore();
+        function medallon(x:number,y:number,tamano:number) {
+          tejido.save();
+          tejido.translate(x,y);
+          tejido.scale(tamano,tamano);
+          for(const color of ['#dcb675','#303c36','#ad7047',colorFondo]) {
+            tejido.beginPath();
+            for(let k=0;k<32;k++) {
+              const radio=k%2 ? .72 : 1;
+              tejido.lineTo(Math.cos(k*Math.PI/16)*radio,Math.sin(k*Math.PI/16)*radio);
+            }
+            tejido.closePath();
+            tejido.fillStyle=color;
+            tejido.fill();
+            tejido.scale(.72,.72);
+          }
+          tejido.restore();
+        }
+        for(let j=0;j<16;j++) {
+          medallon(43,62+60*j,14);
+          medallon(469,62+60*j,14);
+        }
+        for(let j=0;j<9;j++) {
+          for(let k=0;k<4;k++) medallon(106+100*k,112+100*j,25);
+        }
+        for(const y of [216,512,808]) medallon(256,y,y===512?155:118);
+        return new THREE.MeshStandardMaterial({map:textura(alfombra.superficie),roughness:1});
       }
-      for(let j=0;j<16;j++) {
-        medallon(43,62+60*j,14);
-        medallon(469,62+60*j,14);
-      }
-      for(let j=0;j<9;j++) {
-        for(let k=0;k<4;k++) medallon(106+100*k,112+100*j,25);
-      }
-      for(const y of [216,512,808]) medallon(256,y,y===512?155:118);
-      const lana=new THREE.MeshStandardMaterial({map:textura(alfombra.superficie),roughness:1});
 
       const opalina=new THREE.MeshBasicMaterial({color:'#fff4cf',toneMapped:false});
       const globo=new THREE.SphereGeometry(.062,16,12);
@@ -1308,6 +1319,7 @@ const artePortada = {
         const trasera=inicioSalas[i+1]??fondo, centro=(frente+trasera)/2;
         const largo=frente-trasera;
         const alto=i===0?altoEntrada:altura;
+        const estuco=paredes[i], ambiente=ambientes[i];
         const antepecho=alto-.75;
         const semiancho=ancho;
         caja(0,piso-.08,centro,semiancho*2+.2,.16,largo,piedra);
@@ -1318,15 +1330,16 @@ const artePortada = {
         superficie.position.set(0,piso+.009,centro);
         escena.add(superficie);
         artesonado(centro,largo,piso+alto);
-        if (!salas[i].esProyectos) {
-          lampara(centro,alto);
-          const tapete=new THREE.Mesh(new THREE.PlaneGeometry(1.95,largo-1.05),lana);
+        if (!salas[i].esProyectos) lampara(centro,alto);
+        if (ambiente.alfombra) {
+          const lana=tejer(ambiente.alfombra,ambiente.borde);
+          const tapete=new THREE.Mesh(new THREE.PlaneGeometry(i===0?2.45:1.95,largo-1.05),lana);
           tapete.rotation.x=-Math.PI/2;
           tapete.position.set(0,piso+.018,centro);
           escena.add(tapete);
         }
         for (const lado of [-1,1]) {
-          revestir(lado*(ancho-.125),centro,-lado*Math.PI/2,largo,alto,i>=2);
+          revestir(lado*(ancho-.125),centro,-lado*Math.PI/2,largo,alto,i,i>=2);
           if (i <= 1) {
             caja(lado*semiancho,piso+alto/2,centro,.25,alto,largo,papel).material=estuco;
             continue;
@@ -1359,20 +1372,21 @@ const artePortada = {
           caja(0,piso+alto/2,frente,semiancho*2,alto,.32,papel).material=estuco;
         } else {
           for (const lado of [-1,1]) {
-            caja(lado*(ancho+hueco)/2,piso+alturaMuro/2,frente,ancho-hueco,alturaMuro,.32,papel).material=estuco;
+            const muro=caja(lado*(ancho+hueco)/2,piso+alturaMuro/2,frente,ancho-hueco,alturaMuro,.32,papel);
+            muro.material=[estuco,estuco,estuco,estuco,paredes[i-1],estuco];
           }
           arco(frente);
           const extremo=ancho-.125, paso=hueco+.16;
           for(const lado of [-1,1]) {
-            revestir(lado*(extremo+paso)/2,frente+.16,0,extremo-paso,altura);
+            revestir(lado*(extremo+paso)/2,frente+.16,0,extremo-paso,altura,i-1);
           }
           for(const lado of [-1,1]) aplique(lado*1.63,piso+2.18,frente);
           placa(salas[i].nombre,1.84,0,piso+2.96,frente+.21);
           placa(salas[i-1].nombre,1.84,0,piso+2.96,frente-.21,Math.PI);
         }
       }
-      caja(0,piso+altura/2,fondo,ancho*2,altura,.32,papel).material=estuco;
-      revestir(0,fondo+.16,0,2*ancho-.25,altura);
+      caja(0,piso+altura/2,fondo,ancho*2,altura,.32,papel).material=paredes[4];
+      revestir(0,fondo+.16,0,2*ancho-.25,altura,4);
 
       const reflejo=reflejoMarmol(ancho*2-.25,inicioSalas[0]-fondo);
       reflejo.position.set(0,piso+.0105,(inicioSalas[0]+fondo)/2);
@@ -1806,18 +1820,39 @@ const artePortada = {
       estanteria(-1,5.94);
       estanteria(1,1.31);
       estanteria(1,5.94);
+      const pilastra=columna(piedraClara,fileteLaton);
+      const insignia=estandarte(fileteLaton);
+      for(const lado of [-1,1]) {
+        const centroRetrato=inicioSalas[0]-exposicion.JM.sitio;
+        colocar(pilastra,-2.79,centroRetrato+lado*1.25,0,.92,.92);
+        const bandera=insignia.clone();
+        bandera.scale.x=.88;
+        bandera.position.set(-3.04,piso+1.87,centroRetrato+lado*2.035);
+        bandera.rotation.y=Math.PI/2;
+        escena.add(bandera);
+      }
       colocar(bancoSala,2.56,inicioSalas[0]-2.03,0,1.2,2.35);
       colocar(mesaSala,2.56,inicioSalas[0]-3.27,0,.98,.98);
       planta(2.67,inicioSalas[0]-4.22);
-      planta(-2.34,inicioSalas[1]-5.1);
+      colocar(escritorio(nogal,fileteLaton),-2.06,inicioSalas[1]-5.03,1.28,1.42,2.45);
+      const esferaArmilar=armilar(nogal,fileteLaton);
+      esferaArmilar.scale.setScalar(.87);
+      colocar(esferaArmilar,-2.71,inicioSalas[2]-4.04,0,.92,.92);
+      const planoMecanica=lamina('plano',nogal,fileteLaton);
+      planoMecanica.position.set(-2.39,piso+1.7,inicioSalas[3]+.19);
+      escena.add(planoMecanica);
       planta(2.61,inicioSalas[2]-4.25);
       colocar(escultura,2.38,inicioSalas[2]-8.46,-.85,1.22,1.22);
       colocar(bancoSala,2.52,inicioSalas[2]-7.36,0,1.2,2.35);
       colocar(bancoSala,-2.53,inicioSalas[3]-3.77,0,1.2,2.35);
-      planta(2.66,inicioSalas[3]-1.12);
+      colocar(premio(nogal,fileteLaton),2.29,inicioSalas[3]-4.18,-.56,1.55,1.3);
       colocar(bancoSala,2.52,inicioSalas[4]-4.49,0,1.2,2.35);
       colocar(mesaSala,2.52,inicioSalas[4]-5.73,0,.98,.98);
-      colocar(escultura,-1.99,fondo+.72,.64,1.22,1.22);
+      colocar(escultura,-2.57,fondo+.65,.64,1.22,1.22);
+      const mapaEuropa=lamina('mapa',nogal,fileteLaton);
+      mapaEuropa.scale.setScalar(.91);
+      mapaEuropa.position.set(-1.735,piso+1.84,fondo+.19);
+      escena.add(mapaEuropa);
 
       // Maqueta de la ruta a la derecha del lienzo, en la misma pared izquierda.
       const expositorX=-2.48, expositorZ=inicioSalas[2]-exposicion.rutas.sitio-1.6;
