@@ -4,12 +4,12 @@ type Ciudad={nombre:string;lat:number;lon:number};
 
 // El PNG guarda cotas en intervalos de 14 m. El valor cero delimita el mar.
 // La proyección y el recuadro de Canarias se corresponden con la cuadrícula del PNG.
-function topografia(imagen:HTMLImageElement) {
-  const {width:w,height:h}=imagen;
+function topografia(imagen:HTMLImageElement, paso=1) {
+  const w=1+(imagen.width-1)/paso, h=1+(imagen.height-1)/paso;
   const canvas=document.createElement('canvas');
   canvas.width=w; canvas.height=h;
   const ctx=canvas.getContext('2d')!;
-  ctx.drawImage(imagen,0,0);
+  ctx.drawImage(imagen,0,0,w,h);
   const datos=ctx.getImageData(0,0,w,h).data;
   const geometria=new THREE.PlaneGeometry(.768,.6,w-1,h-1).rotateX(-Math.PI/2);
   const vertices=geometria.getAttribute('position');
@@ -45,7 +45,9 @@ export function crearMaqueta(ciudades:Ciudad[],inicial:number[],redibujar:()=>vo
   modelo.add(base);
   const imagen=new Image();
   imagen.onload=()=>{
-    const terreno=topografia(imagen);
+    const terreno=new THREE.LOD();
+    terreno.addLevel(topografia(imagen),0);
+    terreno.addLevel(topografia(imagen,4),1.65,.1);
     terreno.position.y=.024;
     modelo.add(terreno);
     redibujar();

@@ -67,7 +67,7 @@ export function jardinExterior(largo:number,azar:()=>number) {
   const cantidad=Math.ceil(largo*1.6);
   const troncos=new THREE.InstancedMesh(new THREE.CylinderGeometry(.033,.073,1,7),
     new THREE.MeshStandardMaterial({color:'#69543d'}),cantidad);
-  const hojas=new THREE.IcosahedronGeometry(1,2);
+  const hojas=new THREE.IcosahedronGeometry(1,1);
   const vertices=hojas.getAttribute('position');
   for(let i=0;i<vertices.count;i++) {
     const x=vertices.getX(i),y=vertices.getY(i),z=vertices.getZ(i);
