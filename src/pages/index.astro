@@ -244,7 +244,7 @@ const artePortada = {
     import * as THREE from 'three';
 
     type Sala = { nombre: string; piezas: [string, string, string][]; esProyectos?: boolean };
-    type Obra = { tipo: string; titulo: string; texto: string; sala: number; punto: THREE.Vector3; normal: THREE.Vector3; ancho: number; alto: number };
+    type Obra = { tipo: string; titulo: string; texto: string; sala: number; punto: THREE.Vector3; normal: THREE.Vector3; ancho: number; alto: number; altoCartela: number };
 
     const museo = document.querySelector<HTMLElement>('#museo')!;
     const aviso = document.querySelector<HTMLElement>('#aviso')!;
@@ -1100,24 +1100,30 @@ const artePortada = {
         }
       }
 
-      // Los perfiles quedan detrás del marco y dejan libre la cartela.
-      function molduras(grupo:THREE.Group,w:number,alto:number,y:number,distancia:number) {
+      // El panel se mide desde el borde exterior del marco en los cuatro lados.
+      const fondoPanel=new THREE.MeshStandardMaterial({color:'#e4d7bf',roughness:.92});
+      function molduras(grupo:THREE.Group,w:number,h:number,distancia:number) {
+        // Acercamos el relieve al plano del cuadro para reducir el paralaje en las vistas laterales.
+        const frente=.04;
+        const soporte=new THREE.Mesh(new THREE.BoxGeometry(w,h,distancia+frente),fondoPanel);
+        soporte.position.z=(frente-distancia)/2;
+        grupo.add(soporte);
         const perfiles=new THREE.InstancedMesh(new THREE.BoxGeometry(),material('#ffffff'),12);
         const pieza=new THREE.Object3D();
         let n=0;
-        function relieve(x:number,h:number,z:number,ancho:number,altura:number,d:number,tono:string) {
-          pieza.position.set(x,piso+h-y,z-distancia);
-          pieza.scale.set(ancho,altura,d);
+        function relieve(x:number,y:number,ancho:number,alto:number,d:number,tono:string) {
+          pieza.position.set(x,y,frente+d/2);
+          pieza.scale.set(ancho,alto,d);
           pieza.updateMatrix();
           perfiles.setMatrixAt(n,pieza.matrix);
           perfiles.setColorAt(n++,new THREE.Color(tono));
         }
-        for(const [margen,grosor,d,tono] of [[0,.047,.021,'#b4a180'],[0,.029,.034,'#f1dfbf'],[.067,.012,.017,'#ac884c']] as const) {
-          const mitad=w/2-margen, abajo=.91+margen, arriba=alto-margen;
+        for(const [margen,grosor,d,tono] of [[0,.032,.021,'#b4a180'],[.006,.019,.034,'#f1dfbf'],[.046,.009,.026,'#ac884c']] as const) {
+          const ancho=w-2*margen, alto=h-2*margen;
           for(const lado of [-1,1]) {
-            relieve(lado*mitad,(abajo+arriba)/2,d/2, grosor,arriba-abajo-grosor,d,tono);
+            relieve(lado*(ancho-grosor)/2,0,grosor,alto-2*grosor,d,tono);
+            relieve(0,lado*(alto-grosor)/2,ancho,grosor,d,tono);
           }
-          for(const h of [abajo,arriba]) relieve(0,h,d/2,2*mitad+grosor,grosor,d,tono);
         }
         grupo.add(perfiles);
       }
@@ -1334,12 +1340,12 @@ const artePortada = {
       }> = {
         JM: {pared:'izquierda',sitio:2.6,ancho:1.26,alto:1.80,marco:'nogal'},
         chip: {pared:'izquierda',sitio:2.32,ancho:1.53,alto:1.28,marco:'nogal'},
-        PADOVA: {pared:'derecha',sitio:3.72,ancho:2.45,alto:1.49,marco:'dorado'},
+        PADOVA: {pared:'derecha',sitio:3.64,ancho:2.45,alto:1.49,marco:'dorado'},
         paquete: {pared:'derecha',sitio:2.55,ancho:2.11,alto:1.127,marco:'nogal'},
         red: {pared:'derecha',sitio:2.53,ancho:1.60,alto:1.00,marco:'negro'},
         badminton: {pared:'izquierda',sitio:6.15,ancho:1.28,alto:1.46,marco:'nogal'},
         grafo: {pared:'derecha',sitio:5.95,ancho:1.38,alto:1.16,marco:'dorado'},
-        rutas: {pared:'fondo',sitio:-2.20,ancho:1.15,alto:1.42,marco:'dorado'},
+        rutas: {pared:'fondo',sitio:-2.236,ancho:1.15,alto:1.42,marco:'dorado'},
         IT: {pared:'derecha',sitio:3.24,ancho:1.75,alto:1.06,marco:'dorado'},
         restauracion: {pared:'izquierda',sitio:1.87,ancho:1.05,alto:1.49,marco:'nogal'},
         ES: {pared:'izquierda',sitio:1.80,ancho:2.15,alto:.90,marco:'dorado'},
@@ -1372,9 +1378,9 @@ const artePortada = {
         negro:[lacado,material('#454d48'),material('#303833')],
       };
 
-      function luzEnPared(grupo:THREE.Group,w:number,h:number,borde:number,distanciaPared:number) {
+      function luzEnPared(grupo:THREE.Group,w:number,h:number,distanciaPared:number) {
         // El margen incluye la penumbra y cabe en el paño estrecho junto a la puerta.
-        const margen=.23, ancho=w+2*(borde+margen), alto=h+2*(borde+margen);
+        const margen=.23, ancho=w+2*margen, alto=h+2*margen;
         const escala=160;
         const {superficie,ctx}=lienzo(Math.ceil(ancho*escala),Math.ceil(alto*escala));
         const cx=superficie.width/2, cy=superficie.height/2;
@@ -1388,7 +1394,7 @@ const artePortada = {
         ctx.fillStyle=halo;
         ctx.fillRect(-1,-1,2,2);
         ctx.restore();
-        const anchoMarco=(w+2*borde)*escala, altoMarco=(h+2*borde)*escala;
+        const anchoMarco=w*escala, altoMarco=h*escala;
         ctx.shadowColor='rgba(48,36,23,.46)';
         ctx.shadowBlur=.055*escala;
         ctx.shadowOffsetY=.032*escala;
@@ -1511,17 +1517,17 @@ const artePortada = {
               liston(signo*(w/2+borde),0,profundidad,espesor,h+2*borde-espesor,.042,tono);
             }
           }
-          {
-            const bordeExterior = .075 + (estilo === 'dorado' ? .118 : .086)/2;
-            const distanciaPared = pared === 'fondo' ? .07 : .095;
-            const conVentana=i>=2 && pared!=='fondo';
-            const altoPanel=conVentana ? altura-.94 : (i===0?altoEntrada:altura)-.36;
-            const anchoPanel=tipo==='rutas' ? 1.48 : Math.max(1.76,w+.72);
-            molduras(grupo,anchoPanel,altoPanel,y,distanciaPared);
-            luzEnPared(grupo,w,h,bordeExterior,distanciaPared);
-          }
+          const espesorMarco=estilo==='dorado' ? .118 : .086;
+          const bordeExterior=.075+espesorMarco/2;
+          const distanciaPared=pared==='fondo' ? .07 : .095;
+          // Entre el arco y el zócalo lateral, Rutas dispone de 1,61 m.
+          const margenPanel=tipo==='rutas' ? .085 : .105;
+          const anchoPanel=w+2*(bordeExterior+margenPanel);
+          const altoPanel=h+2*(bordeExterior+margenPanel);
+          molduras(grupo,anchoPanel,altoPanel,distanciaPared);
+          luzEnPared(grupo,anchoPanel,altoPanel,distanciaPared);
           liston(0,0,.026,w+.1,h+.1,.045,material(piedra));
-          marco(.075, estilo === 'dorado' ? .118 : .086,.052,base);
+          marco(.075,espesorMarco,.052,base);
           marco(.097,.024,.079,filete);
           marco(.027,.023,.078,interior);
           if (estilo === 'dorado') marco(.061,.014,.091,laton);
@@ -1529,9 +1535,9 @@ const artePortada = {
           const cuadro = plano(textura(arte), w, h, x+normal.x*.054, y, z+normal.z*.054, giro);
           lienzos.set(tipo,cuadro);
           const anchoPlaca = Math.max(1.14,Math.min(1.46,w+.1));
-          placa(titulo,anchoPlaca,x+normal.x*.06,y-h/2-.19,z+normal.z*.06,giro,tecnicas[tipo] ?? '');
+          const cartelaObra=placa(titulo,anchoPlaca,x+normal.x*.06,y-altoPanel/2-.058,z+normal.z*.06,giro,tecnicas[tipo] ?? '');
           foco(x+normal.x*1.35,z+normal.z*1.35,new THREE.Vector3(x,y,z),i===0?43:29,i===0?altoEntrada:altura);
-          const obra: Obra = { tipo, titulo, texto, sala: i, punto: cuadro.position, normal, ancho: w, alto: h };
+          const obra: Obra = { tipo, titulo, texto, sala: i, punto: cuadro.position, normal, ancho: Math.max(anchoPanel,anchoPlaca+.035), alto: altoPanel, altoCartela: cartelaObra.geometry.parameters.height+.076 };
           obras.push(obra);
 
           const ruta = imagenes[tipo];
@@ -1684,7 +1690,7 @@ const artePortada = {
       }
       estanteria(-1,4.36);
       estanteria(-1,5.94);
-      estanteria(1,1.46);
+      estanteria(1,1.31);
       estanteria(1,5.94);
       asiento(2.56,inicioSalas[0]-2.03);
       planta(2.67,inicioSalas[0]-4.22);
@@ -1744,12 +1750,12 @@ const artePortada = {
         const cuadros = obras.filter(obra=>obra.sala===indice).map(obra => {
           const distancia = Math.max(1.63, obra.ancho*.74, obra.alto*1.10);
           const centro = obra.punto.clone();
-          centro.y -= sala.esProyectos ? .23 : .16;
+          centro.y -= obra.altoCartela/2;
           const posicion = centro.clone().addScaledVector(obra.normal,distancia);
           return {
             sala: indice, titulo: obra.titulo, texto: obra.texto, obra: true, tipo: obra.tipo,
             posicion, direccion: centro.sub(posicion).normalize(),
-            encuadre: { ancho: Math.max(1.2,obra.ancho+.26), alto: obra.alto+(sala.esProyectos ? .72 : .58), distancia },
+            encuadre: { ancho: obra.ancho, alto: obra.alto+obra.altoCartela, distancia },
           };
         });
         return indice===0 ? cuadros : [umbral,...cuadros];
